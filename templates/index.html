@@ -1217,212 +1217,9 @@
     </div>
 
     <!-- Kanban View -->
-    {% macro task_labels(task) %}
-      <div class="kanban-card-labels">
-        
-        {% if task.status == 'Goal' %}
-          {% set upstream = task.get_upstream_goal_count() %}
-          {% set downstream = task.get_downstream_goal_count() %}
-        {% else %}
-          {% set upstream = task.get_upstream_count() %}
-          {% set downstream = task.get_downstream_count() %}
-        {% endif %}
-        {% if upstream > 0 %}
-          <span class="task-label label-dependencies">⬅️ {{ upstream }}</span>
-        {% endif %}
-        {% if downstream > 0 %}
-          <span class="task-label label-dependents">➡️ {{ downstream }}</span>
-        {% endif %}
-
-
-        {% if task.scheduled_datetime %}
-          {% set now = namespace(dt=task.scheduled_datetime.now()) %}
-          {% set delta_days = (task.scheduled_datetime.date() - now.dt.date()).days %}
-          {% set day = task.scheduled_datetime.day %}
-          {% set suffix =
-              'th' if 11 <= day <= 13 else
-              'st' if day % 10 == 1 else
-              'nd' if day % 10 == 2 else
-              'rd' if day % 10 == 3 else
-              'th'
-          %}
-
-          <span class="task-label label-scheduled">
-            🗓️
-            {% if delta_days == 0 %}
-              Today {{ task.scheduled_datetime.strftime('%-I:%M%p') }}
-            {% elif delta_days == 1 %}
-              Tomorrow {{ task.scheduled_datetime.strftime('%-I:%M%p') }}
-            {% elif 1 < delta_days <= 6 %}
-              {{ task.scheduled_datetime.strftime('%a %-I%p') }}
-            {% else %}
-              {{ task.scheduled_datetime.strftime('%b') }} {{ day }}{{ suffix }}
-              {{ task.scheduled_datetime.strftime('%-I%p') }}
-            {% endif %}
-          </span>
-        {% endif %}
-
-
-        {% if task.deadline %}
-          {% set now = None %}
-          {% set delta = (task.deadline - task.deadline.now()).total_seconds() %}
-          {% if delta < 0 %}
-            <span class="task-label label-overdue">Overdue</span>
-          {% elif delta < 86400 %}
-            <span class="task-label label-due-soon">Due {{ (delta // 3600)|int }}h</span>
-          {% elif delta < 604800 %}
-            <span class="task-label label-deadline">Due {{ (delta // 86400)|int }}d</span>
-          {% else %}
-            <span class="task-label label-deadline">{{ task.deadline.strftime('%b %d') }}</span>
-          {% endif %}
-        {% endif %}
-
-        {% set downstream_goals = task.get_downstream_goals() %}
-        {% for goal in downstream_goals %}
-          <span class="task-label label-goal">→ {{ goal.title }}</span>
-        {% endfor %}
-      </div>
-    {% endmacro %}
-
     <div id="kanban-view" style="display:none; flex:1; overflow-x:auto; overflow-y:hidden;">
-      <div style="display:flex; gap:12px; height:100%; min-width:max-content;">
-        <div class="kanban-column" data-status="Free">
-          <div class="kanban-column-header">
-            <h4>Actions</h4>
-            <p class="kanban-column-desc">Ready to complete</p>
-          </div>
-          <div class="kanban-column-body">
-            <ul>
-              {% for task in actions_sorted %}
-              <li draggable="true" data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})">
-                <div class="kanban-card-header">
-                  <span class="task-title">{{ task.title }}</span>
-                  <button class="complete-btn"
-                    onclick="event.stopPropagation();
-                    quickComplete({{ task.id }})"
-                    title="Mark complete">
-                  </button>
-                </div>
-                {{ task_labels(task) }}
-                <div class="kanban-card-footer">
-                  <button
-                    class="delete-btn"
-                    onclick="event.stopPropagation();
-                    quickDelete({{ task.id }})"
-                    title="Delete">🗑
-                  </button>
-                </div>
-              </li>
-              {% endfor %}
-            </ul>
-          </div>
-        </div>
-
-        
-
-        <div class="kanban-column" data-status="Event">
-          <div class="kanban-column-header">
-            <h4>Events</h4>
-            <p class="kanban-column-desc">Fixed time task</p>
-          </div>
-          <div class="kanban-column-body">
-            <ul>
-              {% for task in tasks
-                  | selectattr("status", "equalto", "Event")
-                  | sort(attribute="scheduled_datetime")
-              %}
-              <li data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})">
-                <div class="kanban-card-header">
-                  <span class="task-title">{{ task.title }}</span>
-                  <button
-                    class="complete-btn"
-                    onclick="event.stopPropagation(); quickComplete({{ task.id }})"
-                    title="Mark complete"
-                  ></button>
-
-                </div>
-                {{ task_labels(task) }}
-                <div class="kanban-card-footer">
-                  <button class="delete-btn" onclick="event.stopPropagation(); quickDelete({{ task.id }})" title="Delete">🗑</button>
-                </div>
-              </li>
-              {% endfor %}
-            </ul>
-          </div>
-        </div>
-
-
-
-        <div class="kanban-column" data-status="Goal">
-          <div class="kanban-column-header">
-            <h4>Goals</h4>
-            <p class="kanban-column-desc">Unknown dependencies</p>
-          </div>
-          <div class="kanban-column-body">
-            <ul>
-              {% for task in goals_sorted %}
-              <li data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})">
-                <div class="kanban-card-header">
-                  <span class="task-title">{{ task.title }}</span>
-                  <button class="complete-btn" onclick="event.stopPropagation(); quickComplete({{ task.id }})" title="Mark complete"></button>
-                </div>
-                {{ task_labels(task) }}
-                <div class="kanban-card-footer">
-                  <button class="delete-btn" onclick="event.stopPropagation(); quickDelete({{ task.id }})" title="Delete">🗑</button>
-                </div>
-              </li>
-              {% endfor %}
-            </ul>
-          </div>
-        </div>
-
-        <div class="kanban-column" data-status="Awaiting">
-          <div class="kanban-column-header">
-            <h4>Awaiting</h4>
-            <p class="kanban-column-desc">Someone else completes</p>
-          </div>
-          <div class="kanban-column-body">
-            <ul>
-              {% for task in awaiting_sorted %}
-              <li data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})">
-                <div class="kanban-card-header">
-                  <span class="task-title">{{ task.title }}</span>
-                  <button class="complete-btn" onclick="event.stopPropagation(); quickComplete({{ task.id }})" title="Mark complete"></button>
-                </div>
-                {{ task_labels(task) }}
-                <div class="kanban-card-footer">
-                  <button class="delete-btn" onclick="event.stopPropagation(); quickDelete({{ task.id }})" title="Delete">🗑</button>
-                </div>
-              </li>
-              {% endfor %}
-            </ul>
-          </div>
-        </div>
-
-        <div class="kanban-column" data-status="Blocked">
-          <div class="kanban-column-header">
-            <h4>Blocked</h4>
-            <p class="kanban-column-desc">Blocked by awaiting tasks</p>
-          </div>
-          <div class="kanban-column-body">
-            <ul>
-              {% for task in blocked_sorted %}
-              <li data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})">
-                <div class="kanban-card-header">
-                  <span class="task-title">{{ task.title }}</span>
-                  <button class="complete-btn" onclick="event.stopPropagation(); quickComplete({{ task.id }})" title="Mark complete"></button>
-                </div>
-                {{ task_labels(task) }}
-                <div class="kanban-card-footer">
-                  <button class="delete-btn" onclick="event.stopPropagation(); quickDelete({{ task.id }})" title="Delete">🗑</button>
-                </div>
-              </li>
-              {% endfor %}
-            </ul>
-          </div>
-        </div>
-        
-        
+      <div id="kanban-inner" style="display:flex; gap:12px; height:100%; min-width:max-content;">
+        {% include 'kanban_partial.html' %}
       </div>
     </div>
 
@@ -1721,6 +1518,17 @@
     'Goal':      _cs.getPropertyValue('--status-goal').trim(),
     'Complete':  _cs.getPropertyValue('--status-complete').trim(),
   };
+
+  async function refreshKanban() {
+    try {
+      const response = await fetch('/kanban-partial');
+      const html = await response.text();
+      document.getElementById('kanban-inner').innerHTML = html;
+      initKanbanDragDrop();
+    } catch (error) {
+      console.error('Error refreshing kanban:', error);
+    }
+  }
 
   async function refreshFlowchart() {
     // Reload flowchart data and re-render
@@ -4119,7 +3927,7 @@
 
     const result = await apiFetch(`/task/${draggedTaskId}/set-goal`,
       { method: 'POST' }, 'Error setting task as goal');
-    if (result?.data?.success) window.location.reload();
+    if (result?.data?.success) await refreshKanban();
     else if (result) alert('Failed to convert task to goal');
 
     draggedTaskId = null;
@@ -4159,6 +3967,8 @@
         hide();
         if (currentView === 'flowchart') {
           await refreshFlowchart();
+        } else if (currentView === 'kanban') {
+          await refreshKanban();
         } else {
           window.location.reload();
         }
@@ -4203,8 +4013,15 @@
       const response = await fetch(`/task/${taskId}/quick-complete`, { method: 'POST' });
       const data = await response.json();
       if (data.success) {
-        completeToast.storeForReload(data.task_id);
-        window.location.reload();
+        if (currentView === 'kanban') {
+          closeModal();
+          completeToast.setLastTaskId(data.task_id);
+          completeToast.show();
+          await refreshKanban();
+        } else {
+          completeToast.storeForReload(data.task_id);
+          window.location.reload();
+        }
       } else if (data.error) {
         alert(data.error + (data.incomplete ? ': ' + data.incomplete.join(', ') : ''));
       }
@@ -4224,6 +4041,11 @@
           deleteToast.setLastTaskId(data.task_id);
           showDeleteToast();
           await refreshFlowchart();
+        } else if (currentView === 'kanban') {
+          closeModal();
+          deleteToast.setLastTaskId(data.task_id);
+          showDeleteToast();
+          await refreshKanban();
         } else {
           deleteToast.storeForReload(data.task_id);
           window.location.reload();
@@ -4250,7 +4072,8 @@
     if (!result) return;
 
     if (result.response.ok && result.data.success) {
-      window.location.reload();
+      if (currentView === 'kanban') await refreshKanban();
+      else window.location.reload();
     } else {
       alert(result.data?.error || 'Failed to add dependency');
     }
@@ -4259,8 +4082,10 @@
   async function removeDependency(taskId, dependsOnId) {
     const result = await apiFetch(`/task/${taskId}/remove-dependency/${dependsOnId}`,
       { method: 'POST' }, 'Failed to remove dependency');
-    if (result?.response.ok) window.location.reload();
-    else if (result) alert('Failed to remove dependency');
+    if (result?.response.ok) {
+      if (currentView === 'kanban') await refreshKanban();
+      else window.location.reload();
+    } else if (result) alert('Failed to remove dependency');
   }
 
   // Enable/disable fixed_time based on scheduled datetime (edit modal)
@@ -4912,9 +4737,9 @@ function getTaskSortRank(task) {
     document.getElementById('modal').style.display = 'block';
   }
 
-  // Intercept create-task form submission on DAG view to avoid page reload
+  // Intercept create-task form submission on kanban/DAG view to avoid page reload
   document.getElementById('create-task-form').addEventListener('submit', async function(event) {
-    if (currentView !== 'flowchart') return; // Let normal form submission happen for other views
+    if (currentView !== 'flowchart' && currentView !== 'kanban') return;
 
     event.preventDefault();
     const form = this;
@@ -4934,18 +4759,18 @@ function getTaskSortRank(task) {
         selectedCreateDependents.clear();
         updateCreateDepsDisplay();
         updateCreateDependentsDisplay();
-        // Close modal and refresh DAG
         closeModal();
-        await refreshFlowchart();
+        if (currentView === 'flowchart') await refreshFlowchart();
+        else await refreshKanban();
       }
     } catch (error) {
       console.error('Error creating task:', error);
     }
   });
 
-  // Intercept edit-task form submission on DAG view to avoid page reload
+  // Intercept edit-task form submission on kanban/DAG view to avoid page reload
   document.getElementById('task-modal').addEventListener('submit', async function(event) {
-    if (currentView !== 'flowchart') return; // Let normal form submission happen for other views
+    if (currentView !== 'flowchart' && currentView !== 'kanban') return;
 
     const form = event.target;
     if (!form.action || !form.action.includes('/update-task/')) return; // Only intercept update-task forms
@@ -4962,7 +4787,8 @@ function getTaskSortRank(task) {
       const data = await response.json();
       if (data.success) {
         closeModal();
-        await refreshFlowchart();
+        if (currentView === 'flowchart') await refreshFlowchart();
+        else await refreshKanban();
       }
     } catch (error) {
       console.error('Error updating task:', error);

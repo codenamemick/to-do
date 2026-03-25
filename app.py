@@ -122,27 +122,42 @@ def sort_tasks_by_status(tasks, status):
     return filtered
 
 
+def build_kanban_context(tasks):
+    """Build the context dict needed to render kanban columns."""
+    actions_sorted = sort_actions_tasks(tasks)
+    awaiting_sorted = sort_tasks_by_status(tasks, 'Awaiting')
+    blocked_sorted = sort_tasks_by_status(tasks, 'Blocked')
+    goals_sorted = sorted(
+        [t for t in tasks if t.status == 'Goal'],
+        key=lambda t: (
+            t.get_upstream_goal_count(),
+            -t.get_downstream_goal_count(),
+            t.title.lower()
+        )
+    )
+    completed_sorted = sorted(
+        [t for t in tasks if t.status == 'Complete'],
+        key=lambda t: max(
+            (r.end_time for r in t.completion_records),
+            default=datetime.min
+        ),
+        reverse=True
+    )
+    return dict(
+        tasks=tasks,
+        actions_sorted=actions_sorted,
+        awaiting_sorted=awaiting_sorted,
+        blocked_sorted=blocked_sorted,
+        goals_sorted=goals_sorted,
+        completed_sorted=completed_sorted,
+    )
+
+
 # Home
 @app.route("/")
 def home():
     tasks = Task.query.filter_by(deleted=False).all()
-
-    # Sort action tasks with complex ordering
-    actions_sorted = sort_actions_tasks(tasks)
-
-    # Sort awaiting and blocked tasks
-    awaiting_sorted = sort_tasks_by_status(tasks, 'Awaiting')
-    blocked_sorted = sort_tasks_by_status(tasks, 'Blocked')
-
-    # Sort goal tasks by goal-dependency count (fewest first)
-    goals_sorted = sorted(
-        [t for t in tasks if t.status == 'Goal'],
-        key=lambda t: (
-            t.get_upstream_goal_count(),  # fewest goal dependencies first
-            -t.get_downstream_goal_count(),  # most goal dependents first
-            t.title.lower()               # alphabetical tie-breaker
-        )
-    )
+    ctx = build_kanban_context(tasks)
 
     # Generate calendar events including recurring instances
     calendar_events = []
@@ -151,7 +166,9 @@ def home():
     end_range = today + timedelta(days=365)   # Show next year
 
     for task in tasks:
-        if not (task.status == 'Event' or task.recurring):
+        is_event = task.status == 'Event'
+        is_complete_with_schedule = task.status == 'Complete' and task.scheduled_datetime
+        if not (is_event or task.recurring or is_complete_with_schedule):
             continue
 
         task_color = STATUS_COLORS.get(task.status, '#2196f3')
@@ -167,7 +184,7 @@ def home():
                     'color': task_color,
                 })
         else:
-            # Single event
+            # Single event or completed task with scheduled time
             calendar_events.append({
                 'id': task.id,
                 'title': task.title,
@@ -175,7 +192,15 @@ def home():
                 'color': task_color,
             })
 
-    return render_template("index.html", tasks=tasks, actions_sorted=actions_sorted, awaiting_sorted=awaiting_sorted, blocked_sorted=blocked_sorted, goals_sorted=goals_sorted, calendar_events=calendar_events, now=datetime.now())
+    return render_template("index.html", **ctx, calendar_events=calendar_events, now=datetime.now())
+
+
+@app.route("/kanban-partial")
+def kanban_partial():
+    """Return the kanban columns HTML for dynamic refresh."""
+    tasks = Task.query.filter_by(deleted=False).all()
+    ctx = build_kanban_context(tasks)
+    return render_template("kanban_partial.html", **ctx)
 
 def add_months(dt, months):
     """Add months to a datetime, handling month-end edge cases."""
