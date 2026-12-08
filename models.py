@@ -399,6 +399,7 @@ class HabitCompletion(db.Model):
     habit_title = db.Column(db.String(200), nullable=False)
     completed_at = db.Column(db.DateTime, nullable=False)
     description = db.Column(db.Text, nullable=False)
+    outcome = db.Column(db.String(9), nullable=False, server_default="completed")
     task = db.relationship("Task", back_populates="habit_completions")
 
     @staticmethod

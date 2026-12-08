@@ -1,0 +1,66 @@
+<div data-start="{{ start.isoformat() }}" data-end="{{ end.isoformat() }}" data-has-legacy="{{ 1 if has_legacy else 0 }}">
+  {% if rows %}
+  <table class="habits-grid-table">
+    <thead>
+      <tr>
+        <th scope="col">Habit</th>
+        {% for day in dates %}
+        <th scope="col"{% if day == today %} class="habits-today-cell"{% endif %}>
+          <time datetime="{{ day.isoformat() }}" title="{{ day.strftime('%A, %d %B %Y') }}">
+            <span>{{ day.strftime('%a') }}</span>
+            {{ day.strftime('%d %b') }}
+          </time>
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for habit in rows %}
+      <tr>
+        <th scope="row">
+          {% if legacy %}
+          <span>{{ habit.title }}</span>
+          {% else %}
+          <button type="button" class="habits-task-link" data-habit-task="{{ habit.id }}">{{ habit.title }}</button>
+          {% endif %}
+          <small>{{ habit.schedule }}{% if legacy and habit.category %} · {{ habit.category }}{% endif %}{% if legacy and not habit.active %} · Inactive{% endif %}</small>
+        </th>
+        {% for day in dates %}
+        {% set key = day.isoformat() %}
+        {% set entries = [] if legacy else habit.completed.get(key, []) %}
+        {% set done = entries | selectattr('outcome', 'equalto', 'completed') | list | length %}
+        {% set missed = entries | length - done %}
+        {% set state = 'mixed' if done and missed else 'completed' if done or (legacy and key in habit.completed) else 'missed' if missed else '' %}
+        <td class="{% if day == today %}habits-today-cell {% endif %}{% if not legacy and key in habit.planned %}habits-planned-cell{% endif %}"
+            {% if state %}data-outcome="{{ state }}"{% endif %}>
+          {% if legacy %}
+            {% if key in habit.completed %}<span class="habits-check is-done" aria-label="Completed">✓</span>{% endif %}
+          {% else %}
+            {% if entries %}
+            {% set undo_label = 'Clear ' ~ habit.title ~ ' for ' ~ day.strftime('%d %b %Y') ~ ' (' ~ state ~ ')' %}
+            <button type="button" class="habits-check habits-result" data-habit-quick="{{ habit.id }}"
+                    data-clear-entry="{{ entries[0].request_id }}" data-day="{{ key }}"
+                    aria-label="{{ undo_label }}" title="{{ undo_label }}">
+              {% if done %}<span class="habits-symbol-completed">✓{% if done > 1 %}{{ done }}{% endif %}</span>{% endif %}
+              {% if missed %}<span class="habits-symbol-missed">✕{% if missed > 1 %}{{ missed }}{% endif %}</span>{% endif %}
+            </button>
+            {% elif habit.active and day <= today %}
+            <div class="habits-cell-actions">
+              {% for outcome, label, icon in [('completed', 'Completed', '✓'), ('missed', 'Missed', '✕')] %}
+              {% set action = 'Mark ' ~ habit.title ~ ' as ' ~ (label | lower) ~ ' for ' ~ day.strftime('%d %b %Y') %}
+              <button type="button" class="habits-check habits-symbol-{{ outcome }}" data-habit-quick="{{ habit.id }}"
+                      data-outcome="{{ outcome }}" data-day="{{ key }}" aria-label="{{ action }}" title="{{ action }}">{{ icon }}</button>
+              {% endfor %}
+            </div>
+            {% endif %}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="habits-empty">{{ 'No previous habit tracker records.' if legacy else 'No habits yet. Add a recurring task to start tracking.' }}</p>
+  {% endif %}
+</div>

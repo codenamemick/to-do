@@ -4,6 +4,7 @@
   <title>PM Tool</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="{{ url_for('static', filename='wiki.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='habits.css', v='habit-outcomes') }}">
 
   <!-- Google Fonts - Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -658,7 +659,7 @@
       display: block;
     }
 
-    .habit-completion-dialog input[type="datetime-local"] {
+    .habit-completion-dialog input[type="datetime-local"], .habit-completion-dialog select {
       box-sizing: border-box;
       width: 100%;
       min-height: 36px;
@@ -1986,7 +1987,7 @@
              max-height:300px; overflow-y:auto; z-index:1000; box-shadow:0 4px 12px rgba(0,0,0,0.15);">
         </div>
       </div>
-      <button id="main-add-button" class="btn btn-primary" onclick="openModal()" style="padding:10px 24px;">
+      <button id="main-add-button" class="btn btn-primary" onclick="openModal(currentView === 'habits' ? 'Habits' : undefined)" style="padding:10px 24px;">
         + Add Task
       </button>
     </div>
@@ -2145,6 +2146,7 @@
   <div id="app-workspace" class="app-workspace">
     <nav id="view-navigation" class="view-navigation" aria-label="Views" hidden>
       <button type="button" class="btn" data-view="kanban">Kanban</button>
+      <button type="button" class="btn" data-view="habits">Habits</button>
       <button type="button" class="btn" data-view="calendar">Calendar</button>
       <button type="button" class="btn" data-view="flowchart">DAG</button>
       <button type="button" class="btn" data-view="wiki">Wiki</button>
@@ -2152,6 +2154,7 @@
   <!-- Task views -->
   <main id="task-views" class="task-views" aria-label="Task views">
     {% include 'wiki.html' %}
+    {% include 'habits_view.html' %}
 
     <div id="task-filter-bar" class="task-filter-bar" hidden>
       <details id="category-filter" class="task-filter">
@@ -2164,8 +2167,16 @@
       <select id="completion-filter" class="task-filter" aria-label="Task completion">
         <option value="todo">To do</option>
         <option value="done">Done</option>
+        <option value="missed">Missed</option>
         <option value="all">All</option>
       </select>
+      <details id="outcome-date-filter" class="task-filter">
+        <summary id="outcome-date-label">Date completed or missed</summary>
+        <div class="task-filter-panel">
+          <input id="outcome-date" type="date" aria-label="Date completed or missed">
+          <button id="outcome-date-reset" class="btn btn-secondary" type="button">Clear date</button>
+        </div>
+      </details>
       <details id="goal-filter" class="task-filter">
         <summary id="goal-filter-label">Goals · All</summary>
         <div class="task-filter-panel" role="group" aria-label="Filter by related goals">
@@ -2272,19 +2283,25 @@
 <dialog id="habit-completion-dialog" class="habit-completion-dialog" aria-labelledby="habit-completion-title">
   <form id="habit-completion-form">
     <h2 id="habit-completion-title"></h2>
-    <label for="habit-completion-time">Completed at</label>
+    <label for="habit-completion-outcome">Outcome</label>
+    <select id="habit-completion-outcome" name="outcome">
+      <option value="completed">Completed</option>
+      <option value="missed">Missed</option>
+    </select>
+    <label for="habit-completion-time">Date and time</label>
     <input id="habit-completion-time" name="completed_at" type="datetime-local" required>
     <label for="habit-completion-description">Description (optional)</label>
     <textarea id="habit-completion-description" name="description" maxlength="4000" rows="3"></textarea>
     <p id="habit-completion-error" role="alert" hidden></p>
     <div class="habit-completion-actions">
       <button id="habit-completion-cancel" type="button" class="btn btn-secondary">Cancel</button>
-      <button id="habit-completion-save" type="submit" class="btn btn-primary">Record completion</button>
+      <button id="habit-completion-save" type="submit" class="btn btn-primary">Save entry</button>
     </div>
   </form>
 </dialog>
 <dialog id="habit-entry-dialog" class="habit-completion-dialog" aria-labelledby="habit-entry-title">
   <h2 id="habit-entry-title"></h2>
+  <p id="habit-entry-outcome" hidden></p>
   <p id="habit-entry-date" role="status"></p>
   <p id="habit-entry-description" hidden></p>
   <form method="dialog" class="habit-completion-actions">
@@ -2427,15 +2444,6 @@
   let calendarInstance = null;
 
   document.addEventListener('DOMContentLoaded', function() {
-    // Habit schedule toggle
-    const scheduleSelect = document.getElementById('habit-schedule');
-    if (scheduleSelect) {
-      scheduleSelect.addEventListener('change', function() {
-        const daysContainer = document.getElementById('habit-days-container');
-        daysContainer.style.display = this.value === 'weekly' ? 'block' : 'none';
-      });
-    }
-
     // Kanban drag and drop
     initKanbanDragDrop();
 
@@ -2493,8 +2501,7 @@
   function showView(view, updateURL = true) {
     // Redirect old view names
     if (view === 'graph') view = 'flowchart';
-    if (view === 'habits' || view === 'logs') view = 'kanban';
-    if (!['calendar', 'kanban', 'flowchart', 'wiki'].includes(view)) view = 'kanban';
+    if (!['calendar', 'kanban', 'flowchart', 'wiki', 'habits'].includes(view)) view = 'kanban';
 
     currentView = view;
 
@@ -2503,6 +2510,8 @@
     document.getElementById('kanban-view').style.display = 'none';
     document.getElementById('flowchart-view').style.display = 'none';
     document.getElementById('wiki-view').hidden = view !== 'wiki';
+    document.getElementById('habits-view').hidden = view !== 'habits';
+    document.getElementById('main-add-button').textContent = view === 'habits' ? '+ Add Habit' : '+ Add Task';
     taskFilters.show(view);
     navigationButtons.forEach(button => {
       if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
@@ -2529,6 +2538,7 @@
       if (url.href !== window.location.href) window.history.pushState(null, '', url);
     }
     if (view === 'wiki') return wikiUI.show();
+    if (view === 'habits') return habitsUI.show();
     if (view === 'flowchart') return refreshFlowchart();
   }
 
@@ -2592,6 +2602,9 @@
     const goals = document.getElementById('goal-filter');
     const categories = document.getElementById('category-filter');
     const completion = document.getElementById('completion-filter');
+    const dateMenu = document.getElementById('outcome-date-filter');
+    const outcomeDate = document.getElementById('outcome-date');
+    const dateLabel = document.getElementById('outcome-date-label');
     const goalOptions = document.getElementById('goal-filter-options');
     const goalSearch = document.getElementById('goal-filter-search');
     const categoryOptions = document.getElementById('category-filter-options');
@@ -2610,21 +2623,33 @@
 
     const goalKey = 'pmtool_related_goals';
     const categoryKey = 'pmtool_kanban_categories';
-    const completionKey = 'pmtool_kanban_completion';
     const selectedGoals = readSelection(goalKey, []);
     const selectedCategories = readSelection(categoryKey, []);
     const completionModes = [...completion.options].map(option => option.value);
-    const savedCompletion = localStorage.getItem(completionKey);
-    if (completionModes.includes(savedCompletion)) completion.value = savedCompletion;
+    completion.value = 'todo';
+
+    function updateDateLabel() {
+      dateLabel.textContent = outcomeDate.value && completion.value !== 'todo'
+        ? 'Date · ' + outcomeDate.value
+        : 'Date completed or missed';
+    }
 
     function setCompletion(mode) {
       if (!completionModes.includes(mode)) return;
       completion.value = mode;
-      localStorage.setItem(completionKey, mode);
+      updateDateLabel();
       if (currentView === 'kanban') refreshKanban();
     }
 
     completion.addEventListener('change', () => setCompletion(completion.value));
+    outcomeDate.addEventListener('change', () => {
+      dateMenu.open = false;
+      setCompletion(completion.value === 'todo' && outcomeDate.value ? 'done' : completion.value);
+    });
+    document.getElementById('outcome-date-reset').addEventListener('click', () => {
+      outcomeDate.value = '';
+      outcomeDate.dispatchEvent(new Event('change'));
+    });
 
     function applyGoalSearch() {
       const term = goalSearch.value.trim().toLowerCase();
@@ -2737,7 +2762,7 @@
     goalSearch.addEventListener('input', applyGoalSearch);
 
     document.addEventListener('click', event => {
-      for (const menu of [goals, categories]) {
+      for (const menu of [goals, categories, dateMenu]) {
         if (!menu.contains(event.target)) menu.open = false;
       }
     });
@@ -2762,14 +2787,17 @@
         bar.hidden = view !== 'kanban' && view !== 'flowchart';
         categories.hidden = view !== 'kanban';
         completion.hidden = view !== 'kanban';
+        dateMenu.hidden = view !== 'kanban';
         goals.open = false;
         categories.open = false;
+        dateMenu.open = false;
       },
       query(kanban = false) {
         const params = new URLSearchParams();
         [...selectedGoals].sort().forEach(id => params.append('goal_id', id));
         if (kanban) {
           params.set('completion', completion.value);
+          if (completion.value !== 'todo' && outcomeDate.value) params.set('outcome_date', outcomeDate.value);
           [...selectedCategories].sort().forEach(id => params.append('category_id', id));
         }
         return params.size ? '?' + params.toString() : '';
@@ -5257,6 +5285,8 @@
           await refreshFlowchart();
         } else if (currentView === 'kanban') {
           await refreshKanban();
+        } else if (currentView === 'habits') {
+          await habitsUI.show();
         } else {
           window.location.reload();
         }
@@ -5319,22 +5349,26 @@
     dialog.dataset.entryId = String(id);
     const title = document.getElementById('habit-entry-title');
     const date = document.getElementById('habit-entry-date');
+    const outcome = document.getElementById('habit-entry-outcome');
     const description = document.getElementById('habit-entry-description');
     title.textContent = button.querySelector('.task-title').textContent;
-    date.textContent = 'Loading completion…';
+    date.textContent = 'Loading habit entry…';
+    outcome.hidden = true;
     description.hidden = true;
     dialog.showModal();
     try {
       const response = await fetch(`/api/habit-completions/${id}`);
-      if (!response.ok) throw new Error('Could not load this completion.');
+      if (!response.ok) throw new Error('Could not load this habit entry.');
       const entry = await response.json();
       if (dialog.dataset.entryId !== String(id)) return;
       title.textContent = entry.title;
       date.textContent = entry.completed_at;
+      outcome.textContent = entry.outcome === 'missed' ? '✕ Missed' : '✓ Completed';
+      outcome.hidden = false;
       description.textContent = entry.description;
       description.hidden = !entry.description;
     } catch {
-      if (dialog.dataset.entryId === String(id)) date.textContent = 'Could not load this completion.';
+      if (dialog.dataset.entryId === String(id)) date.textContent = 'Could not load this habit entry.';
     }
   }
 
@@ -5356,17 +5390,18 @@
           request_id: requestId,
           completed_at: habitCompletionForm.elements.completed_at.value,
           description: habitCompletionForm.elements.description.value,
+          outcome: habitCompletionForm.elements.outcome.value,
         }),
       });
       const entry = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(entry.error || 'Could not record this completion. Try again.');
+      if (!response.ok) throw new Error(entry.error || 'Could not save this habit entry. Try again.');
 
       const history = document.querySelector(`.habit-history[data-habit-id="${taskId}"]`);
       if (history && !history.querySelector(`[data-completion-id="${entry.id}"]`)) {
         const item = document.createElement('li');
         item.dataset.completionId = entry.id;
         const title = document.createElement('strong');
-        title.textContent = entry.title;
+        title.textContent = entry.title + (entry.outcome === 'missed' ? ' · Missed' : '');
         item.append(title);
         if (entry.description) {
           const notes = document.createElement('p');
@@ -5385,6 +5420,7 @@
       clearTimeout(habitCompletionToastTimer);
       habitCompletionToastTimer = setTimeout(() => { notice.style.display = 'none'; }, 4000);
       if (currentView === 'kanban') await refreshKanban({preserveScroll: true});
+      else if (currentView === 'habits') await habitsUI.show();
     } catch (error) {
       habitCompletionError.textContent = error.message;
       habitCompletionError.hidden = false;
@@ -5396,7 +5432,7 @@
   // Task modal functions (need to be in global scope for dynamically loaded modal)
   async function quickComplete(taskId) {
     try {
-      const response = await fetch(`/task/${taskId}/quick-complete`, { method: 'POST' });
+      const response = await fetch(`/task/${taskId}/quick-complete`, {method: 'POST'});
       const data = await response.json();
       if (data.habit_confirmation) {
         showHabitCompletion(data.habit_confirmation);
@@ -5429,11 +5465,12 @@
           deleteToast.setLastTaskId(data.task_id);
           showDeleteToast();
           await refreshFlowchart();
-        } else if (currentView === 'kanban') {
+        } else if (currentView === 'kanban' || currentView === 'habits') {
           closeModal();
           deleteToast.setLastTaskId(data.task_id);
           showDeleteToast();
-          await refreshKanban();
+          if (currentView === 'habits') await habitsUI.show();
+          else await refreshKanban();
         } else {
           deleteToast.storeForReload(data.task_id);
           window.location.reload();
@@ -6139,9 +6176,8 @@ function getTaskSortRank(task) {
 
   document.getElementById('create-task-form').elements.recurring.addEventListener('change', updateCreateTaskStatusAndGoals);
 
-  // Intercept create-task form submission on kanban/DAG view to avoid page reload
   document.getElementById('create-task-form').addEventListener('submit', async function(event) {
-    if (currentView !== 'flowchart' && currentView !== 'kanban') return;
+    if (!['flowchart', 'kanban', 'habits'].includes(currentView)) return;
 
     event.preventDefault();
     const form = this;
@@ -6163,6 +6199,7 @@ function getTaskSortRank(task) {
         updateCreateDependentsDisplay();
         closeModal();
         if (currentView === 'flowchart') await refreshFlowchart();
+        else if (currentView === 'habits') await habitsUI.show();
         else await refreshKanban();
       } else if (data.error) {
         alert(data.error);
@@ -6172,9 +6209,8 @@ function getTaskSortRank(task) {
     }
   });
 
-  // Intercept edit-task form submission on kanban/DAG view to avoid page reload
   document.getElementById('task-modal').addEventListener('submit', async function(event) {
-    if (currentView !== 'flowchart' && currentView !== 'kanban') return;
+    if (!['flowchart', 'kanban', 'habits'].includes(currentView)) return;
 
     const form = event.target;
     if (!form.action || !form.action.includes('/update-task/')) return; // Only intercept update-task forms
@@ -6192,6 +6228,7 @@ function getTaskSortRank(task) {
       if (data.success) {
         closeModal();
         if (currentView === 'flowchart') await refreshFlowchart();
+        else if (currentView === 'habits') await habitsUI.show();
         else await refreshKanban();
       } else if (data.error) {
         alert(data.error);
@@ -6228,7 +6265,8 @@ function getTaskSortRank(task) {
 
 </script>
 <script src="{{ url_for('static', filename='task_categories.js', v='pastel-categories') }}"></script>
-<script src="{{ url_for('static', filename='chat.js', v='habit-completion') }}"></script>
+<script src="{{ url_for('static', filename='habits.js', v='single-habit-entry') }}"></script>
+<script src="{{ url_for('static', filename='chat.js', v='habits-grid') }}"></script>
 
 </body>
 </html>

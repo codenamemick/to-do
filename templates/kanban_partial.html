@@ -112,7 +112,11 @@
 {% macro habit_completion_card(task, instance, completion) %}
   <li data-habit-completion-id="{{ instance.id }}">
     <button type="button" class="kanban-habit-entry" onclick="openHabitCompletionDetails({{ instance.id }}, this)">
-      {% if completion == 'all' %}<span role="img" aria-label="Completed" title="Completed">✅</span>{% endif %}
+      {% if instance.outcome == 'missed' %}
+      <span class="habit-missed-label"><span aria-hidden="true">✕</span> Missed</span>
+      {% elif completion == 'all' %}
+      <span role="img" aria-label="Completed" title="Completed">✅</span>
+      {% endif %}
       <span class="task-title">{{ instance.title }}</span>
     </button>
     {% if task.categories %}

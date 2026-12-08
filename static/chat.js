@@ -364,6 +364,7 @@
   function refreshTaskViews() {
     if (currentView === 'kanban') refreshKanban();
     if (currentView === 'flowchart') refreshFlowchart();
+    if (currentView === 'habits') habitsUI.show();
     calendarInstance?.refetchEvents();
   }
 

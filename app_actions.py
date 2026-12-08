@@ -30,7 +30,7 @@ DAG_TOOL_NAMES = {tool["function"]["name"] for tool in DAG_TOOLS}
 
 VIEW_TOOLS = [
     task_tool("show_app_view", "Open a page in this app. Optionally set a Calendar view, or switch the DAG's edge display or zoom.", {
-        "view": {"type": "string", "enum": ["kanban", "calendar", "flowchart", "wiki"]},
+        "view": {"type": "string", "enum": ["kanban", "calendar", "flowchart", "wiki", "habits"]},
         "calendar_view": {"type": "string", "enum": ["month", "week", "day"]},
         "calendar_date": {"type": "string", "description": "YYYY-MM-DD, only if requested."},
         "edge_filter": {"type": "string", "enum": ["all", "transitive"]},
@@ -38,7 +38,7 @@ VIEW_TOOLS = [
     }, ["view"]),
     task_tool("show_task", "Open an existing task's details in the app.", {"task": TASK_REFERENCE}, ["task"]),
     task_tool("show_task_filters", "Change the Kanban completion filter or filter Kanban and DAG by exact goal names.", {
-        "completion": {"type": "string", "enum": ["todo", "done", "all"]},
+        "completion": {"type": "string", "enum": ["todo", "done", "missed", "all"]},
         "goals": {"type": "array", "items": TASK_REFERENCE,
                   "description": "An empty array clears the goals filter."},
     }, []),
@@ -74,13 +74,13 @@ def requested_view_tools(text):
         names.add("set_dag_edge" if re.search(r"\b(?:edge|port|route|routing|waypoint)\w*\b", text, re.I)
                   else "set_dag_node")
     if verb in ("open", "show", "display", "go", "switch", "zoom", "fit", "set") and re.search(
-        r"\b(?:kanban|calendar|dag|flowchart|wiki|zoom|edges?)\b", text, re.I
+        r"\b(?:kanban|calendar|dag|flowchart|wiki|habits|zoom|edges?)\b", text, re.I
     ):
         names.add("show_app_view")
     if verb in ("open", "show", "display") and re.search(r"\btasks?\b|#[0-9]+", text, re.I):
         names.add("show_task")
     if verb in ("show", "display", "clear", "filter", "hide", "set", "switch") and re.search(
-        r"\b(?:filter|related goals|(?:to[- ]?do|done|completed|all) tasks)\b", text, re.I
+        r"\b(?:filter|related goals|(?:to[- ]?do|done|completed|missed|all) tasks|missed habits)\b", text, re.I
     ):
         names.add("show_task_filters")
     if verb in ("open", "go", "upload", "download") and re.search(r"\b(?:wiki|files?|folders?)\b|\.(?:md|csv)\b", text, re.I):
@@ -149,8 +149,8 @@ def run_view_tool(name, args, context):
         values = {}
         if "completion" in args:
             completion = args["completion"]
-            if completion not in ("todo", "done", "all"):
-                raise TaskActionError("Choose To do, Done, or All.")
+            if completion not in ("todo", "done", "missed", "all"):
+                raise TaskActionError("Choose To do, Done, Missed, or All.")
             values["completion"] = completion
         if "goals" in args:
             if not isinstance(args["goals"], list):
@@ -164,8 +164,8 @@ def run_view_tool(name, args, context):
         return {"message": "Applying the requested filters.", "ui_action": {"type": name, **values}}
     if name == "show_app_view":
         view = args.get("view")
-        if view not in ("kanban", "calendar", "flowchart", "wiki"):
-            raise TaskActionError("Choose Kanban, Calendar, DAG, or Wiki.")
+        if view not in ("kanban", "calendar", "flowchart", "wiki", "habits"):
+            raise TaskActionError("Choose Kanban, Calendar, DAG, Wiki, or Habits.")
         if "calendar_date" in args:
             try:
                 args = {**args, "calendar_date": date.fromisoformat(args["calendar_date"]).isoformat()}

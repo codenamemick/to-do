@@ -281,11 +281,11 @@
                 {% set history = task.habit_completions %}
                 {% if task.recurring or history %}
                 <details class="habit-history" data-habit-id="{{ task.id }}" {% if not history %}hidden{% endif %}>
-                    <summary>Completion history <span class="habit-history-count">({{ history | length }})</span></summary>
+                    <summary>Habit history <span class="habit-history-count">({{ history | length }})</span></summary>
                     <ul>
                     {% for entry in history %}
                         <li data-completion-id="{{ entry.id }}">
-                            <strong>{{ entry.title }}</strong>
+                            <strong>{{ entry.title }}{% if entry.outcome == 'missed' %} · Missed{% endif %}</strong>
                             {% if entry.description %}<p>{{ entry.description }}</p>{% endif %}
                         </li>
                     {% endfor %}

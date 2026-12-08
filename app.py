@@ -6,6 +6,7 @@ from app_actions import (DAG_TOOLS, DAG_TOOL_NAMES, VIEW_TOOLS, VIEW_TOOL_NAMES,
                          requested_view_tools, run_dag_tool, run_view_tool)
 from chat_history import make_chat_history
 from qwen_preferences import initialize_qwen_preferences, load_qwen_preferences
+from habits import make_habits_blueprint
 from transcription import transcription
 from models import (db, CATEGORY_PALETTE, Category, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache,
                     FlowchartNodePosition, FlowchartEdgeCustomization)
@@ -18,7 +19,7 @@ from task_tools import (TASK_CHAT_INSTRUCTIONS, TASK_SEARCH, TASK_WRITES, TASK_W
 from wiki import (wiki, WIKI_CHAT_INSTRUCTIONS, WIKI_TOOLS, WIKI_CREATORS, WIKI_CREATOR_NAMES, WikiError,
                   WIKI_SAVE_DRAFT, check_wiki_csv, csv_check_target, requested_wiki_creates, requested_wiki_save,
                   run_wiki_create, run_wiki_tool)
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, time, timedelta
 from http.client import HTTPConnection, HTTPException
 from uuid import UUID, uuid4
 import calendar as cal
@@ -134,15 +135,16 @@ def related_task_ids(tasks, goal_ids):
     return related
 
 
-def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(), include_uncategorized=False):
+def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(), include_uncategorized=False,
+                         outcome_date=None):
     """Build the context dict needed to render kanban columns."""
     kanban_now = datetime.now()
     urgent_cutoff = kanban_now + timedelta(hours=24)
-    if completion not in ("todo", "done", "all"):
+    if completion not in ("todo", "done", "missed", "all"):
         completion = "todo"
     columns = {"Free": [], "Goal": [], "Habits": []}
     completed_actions = []
-    if completion != "done":
+    if completion == "todo" or (completion == "all" and outcome_date is None):
         actions = [task for task in tasks if task.status in ("Free", "Blocked", "Awaiting", "Event")]
         columns["Free"] = [
             task for task in sort_tasks_by_dependencies(actions) if not task.recurring and task.status != "Event"
@@ -174,11 +176,13 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
         )
     }
     columns = {status: [task for task in cards if task.id in visible_tasks] for status, cards in columns.items()}
-    if completion != "todo":
+    if completion in ("done", "all"):
         completed = [
-            (max((record.end_time for record in task.completion_records), default=datetime.min), task)
+            (max((record.end_time for record in task.completion_records
+                  if outcome_date is None or record.end_time.date() == outcome_date), default=None), task)
             for task in visible_tasks.values() if task.status == "Complete"
         ]
+        completed = [(stamp, task) for stamp, task in completed if stamp is not None]
         for completed_at, task in sorted(completed, key=lambda item: item[0], reverse=True):
             if task.recurring:
                 columns["Habits"].append(task)
@@ -186,13 +190,16 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
                 columns["Goal"].append(task)
             else:
                 completed_actions.append((completed_at, task, None))
-        if visible_tasks:
-            habit_logs = HabitCompletion.query.join(Task, Task.id == HabitCompletion.task_id).filter(Task.deleted.is_(False))
-            completed_actions.extend(
-                (log.completed_at, visible_tasks[log.task_id], log)
-                for log in habit_logs if log.task_id in visible_tasks
-            )
-        completed_actions.sort(key=lambda item: item[0], reverse=True)
+    if completion != "todo" and visible_tasks:
+        habit_logs = HabitCompletion.query.filter(HabitCompletion.task_id.in_(list(visible_tasks)))
+        if completion != "all":
+            habit_logs = habit_logs.filter_by(outcome="missed" if completion == "missed" else "completed")
+        if outcome_date:
+            habit_logs = habit_logs.filter(HabitCompletion.completed_at.between(
+                datetime.combine(outcome_date, time.min), datetime.combine(outcome_date, time.max),
+            ))
+        completed_actions.extend((log.completed_at, visible_tasks[log.task_id], log) for log in habit_logs)
+    completed_actions.sort(key=lambda item: item[0], reverse=True)
     category_options = [{"id": "none", "name": "None", "colors": ("#ebebeb", "#363636")}]
     category_options.extend(
         {"id": category.id, "name": category.name, "colors": category.chip_colors} for category in categories
@@ -599,6 +606,11 @@ app.register_blueprint(make_chat_history(generate_ai_reply))
 @app.route("/kanban-partial")
 def kanban_partial():
     """Return the kanban columns HTML for dynamic refresh."""
+    outcome_date = request.args.get("outcome_date")
+    try:
+        outcome_date = date.fromisoformat(outcome_date) if outcome_date else None
+    except ValueError:
+        return jsonify(error="Choose a valid outcome date."), 400
     tasks = Task.query.options(selectinload(Task.categories)).filter_by(deleted=False).all()
     ctx = build_kanban_context(
         tasks,
@@ -606,6 +618,7 @@ def kanban_partial():
         completion=request.args.get("completion", "todo"),
         category_ids=request.args.getlist("category_id", type=int),
         include_uncategorized="none" in request.args.getlist("category_id"),
+        outcome_date=outcome_date,
     )
     return render_template("kanban_partial.html", **ctx)
 
@@ -618,13 +631,14 @@ def add_months(dt, months):
     return dt.replace(year=year, month=month, day=day)
 
 
-def generate_recurring_events(task, start_date, end_date):
+def generate_recurring_events(task, start_date, end_date, *, fallback_start=None):
     """Generate recurring event instances for a task within a date range."""
-    if not task.recurring or not task.scheduled_datetime:
+    first = task.scheduled_datetime or fallback_start
+    if not task.recurring or not first:
         return []
 
     events = []
-    first = current = task.scheduled_datetime
+    current = first
     count = 0
     max_count = task.recurrence_end_count if task.recurrence_end_type == 'after' else None
     end_recurrence = task.recurrence_end_date if task.recurrence_end_type == 'on_date' else None
@@ -664,6 +678,9 @@ def generate_recurring_events(task, start_date, end_date):
             break
 
     return events
+
+
+app.register_blueprint(make_habits_blueprint(generate_recurring_events))
 
 
 def parse_recurrence_days(form):
@@ -988,6 +1005,15 @@ def remove_dependency(task_id, depends_on_id):
 
 # --- Task Completion ---
 
+def habit_completion_prompt(task, completed_at):
+    return jsonify(habit_confirmation={
+        "task_id": task.id,
+        "title": task.title,
+        "completed_at": completed_at.isoformat(timespec="minutes"),
+        "request_id": str(uuid4()),
+    })
+
+
 @app.route("/task/<int:task_id>/quick-complete", methods=["POST"])
 def quick_complete_task(task_id):
     """Mark a task as complete with current time as start/end (for drag-drop)."""
@@ -995,13 +1021,7 @@ def quick_complete_task(task_id):
     task = Task.query.filter_by(id=task_id, deleted=False).first_or_404()
     try:
         if task.recurring and not task.is_complete:
-            check_completion_dependencies(task)
-            return jsonify(habit_confirmation={
-                "task_id": task.id,
-                "title": task.title,
-                "completed_at": datetime.now().isoformat(timespec="minutes"),
-                "request_id": str(uuid4()),
-            })
+            return habit_completion_prompt(task, datetime.now())
         complete_task(task)
     except TaskActionError as error:
         return jsonify(error=str(error), incomplete=error.incomplete), error.status
@@ -1009,11 +1029,21 @@ def quick_complete_task(task_id):
     return jsonify({"success": True, "task_id": task_id, "task_title": task.title})
 
 
+def habit_entries_on(task_id, day):
+    return HabitCompletion.query.filter(
+        HabitCompletion.task_id == task_id,
+        HabitCompletion.completed_at.between(datetime.combine(day, time.min), datetime.combine(day, time.max)),
+    )
+
+
 @app.post("/task/<int:task_id>/habit-completion")
 def record_habit_completion(task_id):
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
-        return jsonify(error="Confirm the habit completion first."), 400
+        return jsonify(error="Provide a habit outcome."), 400
+    outcome = data.get("outcome", "completed")
+    if outcome not in ("completed", "missed"):
+        return jsonify(error="Choose Completed or Missed."), 400
     description = data.get("description", "")
     if not isinstance(description, str) or len(description) > 4000:
         return jsonify(error="Enter a description of up to 4,000 characters."), 400
@@ -1023,23 +1053,27 @@ def record_habit_completion(task_id):
     except ValueError:
         request_id = None
     if request_id is None:
-        return jsonify(error="Confirm the habit completion first."), 400
+        return jsonify(error="Provide a valid habit entry ID."), 400
 
     begin_task_write()
     existing = HabitCompletion.query.filter_by(request_id=request_id).first()
     if existing:
         if existing.task_id != task_id:
             return jsonify(error="This confirmation was used for a different habit."), 409
-        return jsonify(id=existing.id, title=existing.title, description=existing.description)
+        return jsonify(id=existing.id, title=existing.title, description=existing.description, outcome=existing.outcome)
     task = Task.query.filter_by(id=task_id, deleted=False).first_or_404()
     if not task.recurring or task.is_complete:
         return jsonify(error="This task is no longer an active habit."), 409
-    try:
-        check_completion_dependencies(task)
-    except TaskActionError as error:
-        return jsonify(error=str(error), incomplete=error.incomplete), error.status
     completed_at = datetime.now()
-    if "completed_at" in data:
+    if "day" in data:
+        try:
+            day = date.fromisoformat(data["day"])
+            if day > completed_at.date():
+                raise ValueError
+        except (TypeError, ValueError):
+            return jsonify(error="Select today or an earlier date."), 400
+        completed_at = datetime.combine(day, completed_at.time())
+    elif "completed_at" in data:
         value = data["completed_at"]
         try:
             if not isinstance(value, str) or "T" not in value:
@@ -1048,12 +1082,30 @@ def record_habit_completion(task_id):
             if completed_at.tzinfo is not None:
                 raise ValueError
         except ValueError:
-            return jsonify(error="Select a valid completion date and time."), 400
+            return jsonify(error="Select a valid date and time."), 400
+    if habit_entries_on(task.id, completed_at.date()).first() is not None:
+        return jsonify(error="This habit already has an entry for that day. Clear it in the Habits grid to change it."), 409
+    try:
+        if outcome == "completed":
+            check_completion_dependencies(task)
+    except TaskActionError as error:
+        return jsonify(error=str(error), incomplete=error.incomplete), error.status
     completion = HabitCompletion(task_id=task.id, request_id=request_id, habit_title=task.title,
-                                 completed_at=completed_at, description=description.strip())
+                                 completed_at=completed_at, description=description.strip(), outcome=outcome)
     db.session.add(completion)
     db.session.commit()
-    return jsonify(id=completion.id, title=completion.title, description=completion.description)
+    return jsonify(id=completion.id, title=completion.title, description=completion.description, outcome=completion.outcome)
+
+
+@app.delete("/task/<int:task_id>/habit-completion/<uuid:request_id>")
+def clear_habit_entry(task_id, request_id):
+    begin_task_write()
+    entry = HabitCompletion.query.filter_by(task_id=task_id, request_id=str(request_id)).first()
+    if entry is not None:
+        # Clear the day, including any duplicates stored before the one-entry rule.
+        habit_entries_on(task_id, entry.completed_at.date()).delete(synchronize_session=False)
+    db.session.commit()
+    return "", 204
 
 
 @app.get("/api/habit-completions/<int:completion_id>")
@@ -1062,7 +1114,7 @@ def habit_completion_details(completion_id):
         HabitCompletion.id == completion_id, Task.deleted.is_(False)
     ).first_or_404()
     return jsonify(title=entry.title, completed_at=entry.completed_at.strftime("%d %b %Y, %H:%M"),
-                   description=entry.description)
+                   description=entry.description, outcome=entry.outcome)
 
 # Undo complete
 @app.route("/task/<int:task_id>/undo-complete", methods=["POST"])
@@ -1442,9 +1494,13 @@ def initialize_database():
         if schema.has_table("habit_completion") and not schema.has_table(HabitCompletion.__tablename__):
             old_columns = {column["name"] for column in schema.get_columns("habit_completion")}
             # Only rename the earlier task-based table. The old standalone habit tracker has its own data.
-            if set(HabitCompletion.__table__.columns.keys()) <= old_columns:
+            if set(HabitCompletion.__table__.columns.keys()) - {"outcome"} <= old_columns:
                 connection.exec_driver_sql("ALTER TABLE habit_completion RENAME TO task_habit_completion")
         db.metadata.create_all(connection)
+        if "outcome" not in {column["name"] for column in inspect(connection).get_columns(HabitCompletion.__tablename__)}:
+            connection.exec_driver_sql(
+                "ALTER TABLE task_habit_completion ADD COLUMN outcome VARCHAR(9) NOT NULL DEFAULT 'completed'"
+            )
         if "color" not in {column["name"] for column in inspect(connection).get_columns("category")}:
             connection.exec_driver_sql("ALTER TABLE category ADD COLUMN color VARCHAR(7)")
 
