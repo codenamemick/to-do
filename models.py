@@ -30,6 +30,54 @@ class StatusCache:
         cls._instance = None
 
 
+task_category = db.Table(
+    "task_category",
+    db.Column("task_id", db.Integer, db.ForeignKey("task.id"), primary_key=True),
+    db.Column("category_id", db.Integer, db.ForeignKey("category.id"), primary_key=True),
+)
+
+
+CATEGORY_PALETTE = {
+    "#e3f2fd": "Powder blue", "#f3e5f5": "Lilac", "#fff3e0": "Cream",
+    "#eeeeee": "Pearl grey", "#ffebee": "Pale rose", "#e8f5e9": "Soft green",
+    "#dbeafe": "Cornflower", "#e0f2fe": "Sky blue", "#e0f7fa": "Ice blue",
+    "#d9f3ec": "Seafoam", "#dcfce7": "Mint", "#ecfccb": "Lime",
+    "#fef9c3": "Butter yellow", "#ffe8d6": "Apricot", "#ffe4dc": "Peach",
+    "#fce7f3": "Blush", "#fee2e2": "Coral pink", "#ede9fe": "Lavender",
+    "#e0e7ff": "Periwinkle", "#f0e7db": "Sand", "#e2e8f0": "Blue grey",
+}
+CATEGORY_COLORS = tuple(CATEGORY_PALETTE)
+
+
+class Category(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(80), nullable=False)
+    name_key = db.Column(db.String(240), nullable=False, unique=True)
+    color = db.Column(db.String(7))
+
+    @property
+    def display_color(self):
+        if self.color in CATEGORY_PALETTE:
+            return self.color
+        if self.color:
+            def rgb(color):
+                return tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
+
+            channels = rgb(self.color)
+            pastel = tuple(255 - (255 - channel) * 0.18 for channel in channels) if min(channels) < 190 else channels
+            return min(CATEGORY_COLORS, key=lambda color: sum(
+                (target - candidate) ** 2 for target, candidate in zip(pastel, rgb(color))
+            ))
+        color_index = 0
+        for character in self.name.lower():
+            color_index = (31 * color_index + ord(character)) & 0xffffffff
+        return CATEGORY_COLORS[color_index % len(CATEGORY_COLORS)]
+
+    @property
+    def chip_colors(self):
+        return self.display_color, "#000000"
+
+
 # Task table
 class Task(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -75,6 +123,13 @@ class Task(db.Model):
         lazy='select',
         cascade='all, delete-orphan'
     )
+    habit_completions = db.relationship(
+        "HabitCompletion",
+        back_populates="task",
+        order_by=lambda: (HabitCompletion.completed_at.desc(), HabitCompletion.id.desc()),
+        cascade="all, delete-orphan",
+    )
+    categories = db.relationship("Category", secondary=task_category, order_by="Category.name_key")
 
     @property
     def is_complete(self):
@@ -114,39 +169,25 @@ class Task(db.Model):
             cache.statuses[self.id] = 'Complete'
             return 'Complete'
 
-        # Check if fixed-time event
+        status = self.base_status
+        if status == 'Free' and self._has_awaiting_in_chain(set()):
+            status = 'Blocked'
+        cache.statuses[self.id] = status
+        return status
+
+    @property
+    def base_status(self):
+        """Task status before completion and blocking are applied."""
         if self.fixed_time:
-            cache.statuses[self.id] = 'Event'
             return 'Event'
-
-        # Check if it's a goal (unknown dependencies) - takes priority over blocked
         if self.unknown_dependencies:
-            cache.statuses[self.id] = 'Goal'
             return 'Goal'
-
-        # Check if any dependency is indefinitely recurring (makes this task a Goal)
-        for dep in self.dependencies:
-            dep_task = dep.depends_on_task
-            if dep_task.deleted:
-                continue
-            if dep_task.recurring and dep_task.recurrence_end_type not in ('after', 'on_date'):
-                cache.statuses[self.id] = 'Goal'
+        for dependency in self.dependencies:
+            task = dependency.depends_on_task
+            if not task.deleted and task.recurring and task.recurrence_end_type not in ('after', 'on_date'):
                 return 'Goal'
-
-        # Check if it's Awaiting
         if self.awaiting:
-            cache.statuses[self.id] = 'Awaiting'
             return 'Awaiting'
-
-        # Check if blocked - only blocked if a dependency is Awaiting
-        # or has Awaiting in its dependency chain
-        if self._has_awaiting_in_chain(set()):
-            cache.statuses[self.id] = 'Blocked'
-            return 'Blocked'
-
-        # Check if has incomplete dependencies (but none are Awaiting) - still Free
-        # Default status (scheduled tasks are also Free)
-        cache.statuses[self.id] = 'Free'
         return 'Free'
 
     def _has_awaiting_in_chain(self, visited):
@@ -349,6 +390,27 @@ class CompletionRecord(db.Model):
     interval_number = db.Column(db.Integer, default=1)
 
 
+class HabitCompletion(db.Model):
+    __tablename__ = "task_habit_completion"
+
+    id = db.Column(db.Integer, primary_key=True)
+    task_id = db.Column(db.Integer, db.ForeignKey("task.id"), nullable=False, index=True)
+    request_id = db.Column(db.String(36), nullable=False, unique=True)
+    habit_title = db.Column(db.String(200), nullable=False)
+    completed_at = db.Column(db.DateTime, nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    task = db.relationship("Task", back_populates="habit_completions")
+
+    @staticmethod
+    def format_title(habit_title, completed_at):
+        return f"{habit_title} ({completed_at:%d %b %Y})"
+
+    @property
+    def title(self):
+        name = self.task.title if self.task is not None else self.habit_title
+        return self.format_title(name, self.completed_at)
+
+
 # Flowchart customization tables
 class FlowchartNodePosition(db.Model):
     """Custom node positions in flowchart (overrides auto-layout)."""
@@ -370,3 +432,20 @@ class FlowchartEdgeCustomization(db.Model):
     __table_args__ = (
         db.UniqueConstraint('from_task_id', 'to_task_id', name='unique_edge_custom'),
     )
+
+
+class AIChat(db.Model):
+    id = db.Column(db.String(36), primary_key=True)
+    title = db.Column(db.String(72), nullable=False)
+    updated_at = db.Column(db.DateTime, nullable=False, index=True)
+    turns = db.relationship("AIChatTurn", order_by="AIChatTurn.id", cascade="all, delete-orphan")
+
+
+class AIChatTurn(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    chat_id = db.Column(db.String(36), db.ForeignKey("ai_chat.id"), nullable=False, index=True)
+    request_id = db.Column(db.String(36), nullable=False, unique=True)
+    prompt = db.Column(db.Text, nullable=False)
+    wiki_context = db.Column(db.JSON, nullable=False)
+    reply = db.Column(db.JSON)
+    error = db.Column(db.Text)

@@ -1,0 +1,57 @@
+{% macro recurrence_settings(task=none) %}
+{% set enabled = task and task.recurring %}
+{% set frequency = (task.recurrence_frequency if task else none) or 'daily' %}
+{% set end_type = (task.recurrence_end_type if task else none) or 'never' %}
+{% set weekdays = (task.recurrence_days or '').split(',') if task else [] %}
+<input type="hidden" name="recurrence_settings_present" value="1">
+<div class="side-field">
+  <label class="side-checkbox-compact">
+    <span>Recurring</span>
+    <input type="checkbox" name="recurring" onchange="syncRecurrence(this.form)" {% if enabled %}checked{% endif %}>
+  </label>
+  <fieldset class="recurrence-settings" {% if not enabled %}hidden disabled{% endif %}>
+    <legend>Repeat schedule</legend>
+    <div class="recurrence-interval">
+      <input type="number" name="recurrence_interval" aria-label="Repeat interval" min="1" max="365" required
+             value="{{ task.recurrence_interval or 1 if task else 1 }}">
+      <select name="recurrence_frequency" aria-label="Repeat frequency" onchange="syncRecurrence(this.form)">
+        {% for value, label in [('daily', 'Days'), ('weekly', 'Weeks'), ('monthly', 'Months'), ('yearly', 'Years')] %}
+        <option value="{{ value }}" {% if value == frequency %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="recurrence-weekdays" role="group" aria-label="Repeat on weekdays" {% if frequency != 'weekly' %}hidden{% endif %}>
+      {% for day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}
+      <label><input type="checkbox" name="recurrence_day_{{ loop.index0 }}"
+          {% if loop.index0|string in weekdays %}checked{% endif %}
+          {% if frequency != 'weekly' %}disabled{% endif %}>{{ day }}</label>
+      {% endfor %}
+    </div>
+    <label class="recurrence-monthly" {% if frequency != 'monthly' %}hidden{% endif %}>
+      Repeat on
+      <select name="recurrence_month_type" {% if frequency != 'monthly' %}disabled{% endif %}>
+        <option value="day_of_month">Same date</option>
+        <option value="day_of_week" {% if task and task.recurrence_month_type == 'day_of_week' %}selected{% endif %}>Same weekday</option>
+      </select>
+    </label>
+    <label>
+      Ends
+      <select name="recurrence_end_type" onchange="syncRecurrence(this.form)">
+        {% for value, label in [('never', 'Never'), ('after', 'After a set number'), ('on_date', 'On a date')] %}
+        <option value="{{ value }}" {% if value == end_type %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="recurrence-end-count" {% if end_type != 'after' %}hidden{% endif %}>
+      Occurrences
+      <input type="number" name="recurrence_end_count" min="1" max="10000" required
+             value="{{ task.recurrence_end_count or 10 if task else 10 }}" {% if end_type != 'after' %}disabled{% endif %}>
+    </label>
+    <label class="recurrence-end-date" {% if end_type != 'on_date' %}hidden{% endif %}>
+      End date
+      <input type="date" name="recurrence_end_date" value="{{ task.recurrence_end_date or '' if task else '' }}"
+             required {% if end_type != 'on_date' %}disabled{% endif %}>
+    </label>
+  </fieldset>
+</div>
+{% endmacro %}

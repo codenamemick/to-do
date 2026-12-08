@@ -2,6 +2,8 @@
 <html>
 <head>
   <title>PM Tool</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='wiki.css') }}">
 
   <!-- Google Fonts - Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,6 +22,12 @@
       --status-event:     #da8f1f;
       --status-goal:      #9300ef;
       --status-complete:  #4caf50;
+      --status-free-surface:     #e3f2fd;
+      --status-blocked-surface:  #ffebee;
+      --status-awaiting-surface: #eeeeee;
+      --status-event-surface:    #fff3e0;
+      --status-goal-surface:     #f3e5f5;
+      --status-complete-surface: #e8f5e9;
     }
 
 
@@ -207,11 +215,11 @@
       justify-content: flex-end;
     }
 
-    #kanban-view > div > div {
-      border: 1px solid #ccc;
-      padding: 8px;
-      width: 150px;
-      background: #fafafa;
+    #kanban-inner > .kanban-column {
+      border: 1px solid #d0d0d0;
+      background: #ededed;
+      width: 166px;
+      overflow: hidden;
     }
 
     .status-badge {
@@ -228,6 +236,7 @@
     .status-Awaiting   { background: #eeeeee; color: #757575; }
     .status-Event      { background: #fff3e0; color: #da8f1f; }
     .status-Goal       { background: #f3e5f5; color: #9300ef; }
+    .status-Habit      { background: #ededed; color: #333; }
     .status-Complete   { background: #e8f5e9; color: #4caf50; }
 
 
@@ -239,19 +248,137 @@
       flex: 1;
       min-width: 0;
     }
+
+    .task-filter-bar[hidden] {
+      display: none;
+    }
+
+    .task-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .task-filter {
+      position: relative;
+      font-size: 13px;
+    }
+
+    .task-filter summary, select.task-filter {
+      padding: 6px 10px;
+      border: 1px solid #dce5ef;
+      border-radius: 6px;
+      background: #fff;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .task-filter[open] summary {
+      background: #edf6ff;
+    }
+
+    .task-filter-panel {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      z-index: 25;
+      display: grid;
+      gap: 6px;
+      box-sizing: border-box;
+      width: min(240px, 56vw);
+      padding: 8px;
+      border: 1px solid #dce5ef;
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 6px 16px rgba(26, 43, 61, 0.12);
+    }
+
+    .task-filter-options {
+      max-height: min(250px, 43vh);
+      overflow: auto;
+    }
+
+    .task-filter-options label {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 5px 4px;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+
+    .task-filter-options label[hidden] {
+      display: none;
+    }
+
+    .task-filter-options label:hover {
+      background: #f2f6fb;
+    }
+
+    .task-filter-panel .btn {
+      justify-self: start;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+
+    #goal-filter-search {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 5px 6px;
+      border: 1px solid #ccd7e4;
+      border-radius: 5px;
+      font: inherit;
+    }
+
+    #goal-filter-empty, #kanban-empty {
+      margin: 6px 4px;
+      color: #576474;
+      font-size: 13px;
+    }
+
+    .kanban-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow: auto hidden;
+    }
     .kanban-column-header {
-      padding: 10px;
+      position: relative;
+      padding: 10px 12px;
       text-align: center;
+      border-bottom: 1px solid #d0d0d0;
     }
     .kanban-column-header h4 {
-      font-size: 1rem;   /* try 1.3–1.6rem */
+      font-size: 1rem;
       margin: 0 0 0px 0;
-      color: #fff;
+      padding-inline: 24px;
+      color: #000;
+    }
+    .kanban-column-add {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: #333;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .kanban-column-add:hover {
+      background: #dedede;
     }
     .kanban-column-header .kanban-column-desc {
       margin: 0;
       font-size: 12px;
-      color: rgba(255,255,255,0.8);
+      color: #000;
     }
     .kanban-column-body {
       flex: 1;
@@ -264,31 +391,13 @@
       margin: 0;
     }
 
-    /* Status-specific column colors */
-    .kanban-column[data-status="Free"] .kanban-column-header { background: var(--status-free); }
-    .kanban-column[data-status="Free"] .kanban-column-body { background: #e3f2fd; }
-
-    .kanban-column[data-status="Awaiting"] .kanban-column-header { background: var(--status-awaiting); }
-    .kanban-column[data-status="Awaiting"] .kanban-column-body { background: #eeeeee; }
-
-    .kanban-column[data-status="Blocked"] .kanban-column-header { background: var(--status-blocked); }
-    .kanban-column[data-status="Blocked"] .kanban-column-body { background: #ffebee; }
-
-    .kanban-column[data-status="Event"] .kanban-column-header { background: var(--status-event); }
-    .kanban-column[data-status="Event"] .kanban-column-body { background: #fff3e0; }
-
-    .kanban-column[data-status="Goal"] .kanban-column-header { background: var(--status-goal); }
-    .kanban-column[data-status="Goal"] .kanban-column-body { background: #f3e5f5; }
-
-    .kanban-column[data-status="Complete"] .kanban-column-header { background: var(--status-complete); }
-    .kanban-column[data-status="Complete"] .kanban-column-body { background: #e8f5e9; }
-
     .kanban-column li {
       padding: 8px;
       margin-bottom: 6px;
       background: #fff;
-      border: 1px solid #e0e0e0;
-      border-radius: 4px;
+      border: 1px solid #d2d2d2;
+      border-radius: 6px;
+      box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
       cursor: pointer;
       display: flex;
       flex-direction: column;
@@ -303,13 +412,32 @@
       align-items: center;
       gap: 8px;
     }
+    .kanban-habit-entry {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
     .kanban-column li .task-title {
       flex: 1;
+      color: #202020;
+      font-weight: 600;
     }
     .kanban-card-labels {
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
+    }
+
+    .kanban-card-labels .task-label {
+      background: #ebebeb;
+      color: #363636;
     }
     .task-label {
       font-size: 10px;
@@ -317,8 +445,340 @@
       border-radius: 4px;
       font-weight: 500;
     }
+    .category-picker {
+      min-width: 0;
+      margin: 14px 0;
+      border: 1px solid #dce2ea;
+      border-radius: 12px;
+    }
+
+    .category-heading {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      padding: 8px 12px;
+      color: #27354a;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .category-icon {
+      box-sizing: content-box;
+      flex: none;
+      padding: 4px;
+      border-radius: 8px;
+      background: #f0f2f5;
+      color: #566477;
+    }
+
+    .category-selection {
+      margin-left: auto;
+      color: #53647a;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .category-options {
+      box-sizing: border-box;
+      max-height: 160px;
+      overflow-y: auto;
+      padding: 4px 8px;
+      border-block: 1px solid #e5eaf0;
+    }
+
+    .category-options:empty {
+      padding: 0;
+      border: 0;
+    }
+
+    .category-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 0 4px;
+      border-radius: 6px;
+    }
+
+    .category-option:hover, .category-option:has(input:checked) {
+      background: #f1f5f9;
+    }
+
+    .edit-form .category-option label {
+      flex: 1;
+      flex-direction: row;
+      align-items: center;
+      align-self: stretch;
+      gap: 8px;
+      min-width: 0;
+      margin: 0;
+      letter-spacing: normal;
+      cursor: pointer;
+    }
+
+    .category-option input[type="checkbox"] {
+      flex: none;
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      accent-color: #23689f;
+    }
+
+    .category-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+
+    .category-chip.label-category {
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 12px;
+      filter: saturate(1.35) brightness(0.96);
+    }
+
+    .category-create button:focus-visible,
+    .category-swatch:focus-visible,
+    .category-option input:focus-visible {
+      outline: 2px solid #23689f;
+      outline-offset: 2px;
+    }
+
+    .category-swatch, .category-palette-options button {
+      flex: none;
+      width: 28px;
+      height: 28px;
+      box-sizing: border-box;
+      padding: 0;
+      border: 1px solid #a3afbf;
+      border-radius: 50%;
+      background: var(--swatch-color);
+      cursor: pointer;
+    }
+
+    .category-swatch:hover, .category-palette-options button:hover {
+      border-color: #43546a;
+    }
+
+    .category-rename {
+      flex: none;
+      border: 0;
+      border-radius: 4px;
+      padding: 4px;
+      background: transparent;
+      color: #34465d;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .category-rename:hover {
+      text-decoration: underline;
+    }
+
+    .category-rename:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .category-dialog, .habit-completion-dialog {
+      width: min(320px, calc(100vw - 32px));
+      box-sizing: border-box;
+      padding: 16px;
+      border: 1px solid #dce2ea;
+      border-radius: 12px;
+      box-shadow: 0 16px 40px #20304433;
+    }
+
+    .category-dialog::backdrop, .habit-completion-dialog::backdrop {
+      background: #17283c42;
+    }
+
+    .category-dialog h3 {
+      margin: 0 0 12px;
+      font-size: 15px;
+    }
+
+    .category-palette-options {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      justify-items: center;
+      gap: 6px;
+    }
+
+    .category-palette-options button[aria-pressed="true"] {
+      outline: 2px solid #26374d;
+      outline-offset: 1px;
+    }
+
+    .category-rename-dialog input {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .category-rename-error {
+      color: #973841;
+      font-size: 12px;
+    }
+
+    .category-dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .habit-completion-dialog h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      overflow-wrap: anywhere;
+    }
+
+    .habit-completion-dialog textarea {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 76px;
+      margin-top: 5px;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      resize: vertical;
+    }
+
+    .habit-completion-dialog label {
+      display: block;
+    }
+
+    .habit-completion-dialog input[type="datetime-local"] {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 36px;
+      margin: 5px 0 12px;
+      padding: 5px 8px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    #habit-entry-description {
+      max-height: 40vh;
+      overflow: auto;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .habit-completion-dialog [role="alert"] {
+      color: #972b2b;
+    }
+
+    .habit-completion-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .habit-history {
+      margin: 12px 0;
+      font-size: 13px;
+    }
+
+    .habit-history summary {
+      cursor: pointer;
+    }
+
+    .habit-history ul {
+      max-height: 150px;
+      overflow: auto;
+      margin: 6px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .habit-history li {
+      padding: 6px 0;
+      border-bottom: 1px solid #eee;
+      overflow-wrap: anywhere;
+    }
+
+    .habit-history p {
+      margin: 3px 0 0;
+      white-space: pre-wrap;
+    }
+
+    .category-create {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 12px 12px;
+    }
+
+    .category-picker .category-create input[type="text"] {
+      flex: 1 1 9rem;
+      min-width: 0;
+      margin: 0;
+      border-color: #dce2ea;
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    .category-picker .category-create input:focus {
+      border-color: #23689f;
+      box-shadow: 0 0 0 2px #dcedfa;
+    }
+
+    .category-create .btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .category-feedback {
+      margin: 0;
+      padding: 0 12px 10px;
+      color: #72405e;
+      font-size: 12px;
+    }
+
+    #modal, #task-modal {
+      max-height: calc(100dvh - 64px);
+      overflow-y: auto;
+    }
+
+    @media (max-width: 600px) {
+      #modal, #task-modal {
+        max-width: calc(100vw - 24px);
+        max-height: calc(100dvh - 24px);
+        box-sizing: border-box;
+      }
+
+      :is(#modal, #task-modal) .modal-two-column {
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      :is(#modal, #task-modal) .modal-main-column {
+        min-width: 0;
+        padding-right: 0;
+      }
+
+      :is(#modal, #task-modal) .modal-side-column {
+        width: auto;
+      }
+    }
+
     .label-scheduled {
-      background: #e3f2fd; 
+      background: #e3f2fd;
       color: #1565c0;
     }
     .label-deadline {
@@ -357,7 +817,7 @@
       cursor: pointer;
     }
     .label-dependents:hover {
-      background: #c8e6c9;
+      background: #e4e6e9;
     }
 
     /* Dependents Popup Modal */
@@ -513,8 +973,8 @@
     .kanban-column li.dragging {
       opacity: 0.5;
     }
-    .kanban-column.drag-over {
-      background: #e3f2fd;
+    .kanban-column.drag-over .kanban-column-body {
+      background: #dedede;
     }
 
     /* Toast notification */
@@ -545,56 +1005,49 @@
       font-weight: 600;
     }
 
-    .view-toggle-group {
-      display: flex;
-      gap: 4px;
-    }
-    .view-toggle-group button {
-      padding: 8px 16px;
-      border: 1px solid #ddd;
-      background: #fff;
-      cursor: pointer;
-    }
-    .view-toggle-group button.active {
-      background: #2196f3;
-      color: #fff;
-      border-color: #2196f3;
-    }
-
     #flowchart-container {
       width: 100%;
       flex: 1;
       min-height: 400px;
       border: 1px solid #ddd;
-      border-radius: 4px;
-      background: #fafafa;
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+      background-color: #fafbfd;
+      background-image: radial-gradient(circle, #e3e8ef 0.7px, transparent 1px);
+      background-position: center;
+      background-size: 20px 20px;
     }
 
     #flowchart-container svg {
       display: block;
+      cursor: grab;
       user-select: none;
       -webkit-user-select: none;
     }
 
+    #flowchart-container svg.is-panning {
+      cursor: grabbing;
+    }
+
+    .flowchart-message {
+      display: grid;
+      place-items: center;
+      height: 100%;
+      margin: 0;
+      padding-inline: 10px;
+      color: #576474;
+      text-align: center;
+    }
+
     .graph-legend {
       display: flex;
-      gap: 16px;
+      align-items: center;
+      gap: 6px;
       padding: 8px;
       background: #f9f9f9;
       border-radius: 4px;
       font-size: 12px;
-    }
-
-
-    .graph-legend-item {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .graph-legend-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
     }
 
     /* Flowchart interaction styles */
@@ -1038,16 +1491,490 @@
       min-height: 50px;
     }
 
+    .recurrence-settings {
+      min-width: 0;
+      margin: 0;
+      padding: 6px 8px 8px;
+      border: 1px solid #dce2ea;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+
+    .recurrence-settings legend {
+      padding-inline: 4px;
+    }
+
+    .recurrence-interval, .recurrence-weekdays {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .edit-form .recurrence-weekdays label {
+      flex-direction: row;
+      align-items: center;
+      margin-top: 4px;
+    }
+
+    .recurrence-settings .recurrence-interval input {
+      width: 4rem;
+    }
+
+    .recurrence-settings [hidden] {
+      display: none;
+    }
+
+    .app-workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+
+    .app-header {
+      display: flex;
+    }
+
+    .task-header-controls {
+      display: flex;
+      flex: 1;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .task-views {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+      padding: 10px;
+      overflow: hidden;
+    }
+
+    .view-navigation[hidden] {
+      display: none;
+    }
+
+    #navigation-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+    }
+
+    .view-navigation {
+      display: flex;
+      flex: 0 0 164px;
+      flex-direction: column;
+      gap: 4px;
+      overflow: auto;
+      padding: 14px 10px;
+      background: #fff;
+      border-right: 1px solid #e0e6ee;
+    }
+
+    .view-navigation .btn {
+      padding: 9px 12px;
+      text-align: left;
+      background: transparent;
+      color: #435266;
+    }
+
+    .view-navigation .btn:hover,
+    .view-navigation [aria-current="page"] {
+      background: #edf6ff;
+      color: #225078;
+    }
+
+    .view-navigation [aria-current="page"] {
+      font-weight: 600;
+    }
+
+    #ai-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 7px 12px;
+      border: 1px solid;
+      border-color: #bdd8f5;
+      border-radius: 6px;
+      background: #edf6ff;
+      color: #18588f;
+    }
+
+    #ai-toggle:hover,
+    #ai-toggle[aria-expanded="true"] {
+      background: #dceeff;
+    }
+
+    .ai-sidebar {
+      display: grid;
+      grid-template-columns: clamp(92px, 28%, 172px) minmax(0, 1fr);
+      flex: 0 0 min(530px, 53vw);
+      min-width: 0;
+      background: #f7f9fc;
+      border-left: 1px solid #e0e6ee;
+    }
+
+    .ai-sidebar[hidden] {
+      display: none;
+    }
+
+    .ai-history {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      padding: 10px 6px;
+      border-right: 1px solid #e0e6ee;
+      background: #f0f4f9;
+    }
+
+    .ai-history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 0 4px 8px;
+    }
+
+    #ai-history-title {
+      font-size: 13px;
+    }
+
+    #ai-new-chat {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      font-size: 18px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .ai-chat-list {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+
+    .ai-chat-row {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      margin-bottom: 2px;
+      border-radius: 8px;
+    }
+
+    .ai-chat-row .ai-chat-title {
+      display: block;
+      flex: 1;
+      min-width: 0;
+      padding: 7px 6px;
+      overflow: hidden;
+      color: #435266;
+      background: transparent;
+      font-size: 12px;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ai-chat-row:hover, .ai-chat-row.is-active {
+      background: #dceaf8;
+      color: #18588f;
+    }
+
+    .ai-chat-row .ai-chat-options {
+      flex: 0 0 24px;
+      padding: 3px 0;
+      color: #435266;
+      background: transparent;
+      font-size: 17px;
+      line-height: 1;
+    }
+
+    .ai-chat-row .ai-chat-options:hover, .ai-chat-options[aria-expanded="true"] {
+      background: #cdddf1;
+    }
+
+    .ai-history-status {
+      margin: 4px;
+      color: #576474;
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+
+    .ai-chat-pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .ai-sidebar-header, .ai-composer {
+      padding: 16px 20px;
+      background: #fff;
+    }
+
+    .ai-sidebar-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      border-bottom: 1px solid #e0e6ee;
+    }
+
+    .ai-sidebar h2 {
+      margin: 0;
+      font-weight: 600;
+      font-size: 16px;
+    }
+
+    .ai-sidebar-header p, .ai-status {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: #576474;
+    }
+
+    #ai-close {
+      padding: 0;
+      width: 32px;
+      height: 32px;
+      font-size: 21px;
+      line-height: 1;
+    }
+
+    .ai-chat-menu-options {
+      position: fixed;
+      z-index: 950;
+      padding: 4px;
+      border: 1px solid #dce5ef;
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: 0 6px 16px rgba(26, 43, 61, 0.12);
+    }
+
+    .ai-chat-menu-options .btn {
+      padding: 7px 10px;
+      background: transparent;
+      color: #a02f2b;
+      white-space: nowrap;
+    }
+
+    .ai-chat-menu-options .btn:hover:not(:disabled) {
+      background: #fceeed;
+    }
+
+    .ai-chat-menu-options .btn:disabled {
+      color: #777;
+    }
+
+    .ai-conversation {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 24px 20px;
+    }
+
+    .ai-turn-error {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 12px auto;
+      width: fit-content;
+      color: #784847;
+      font-size: 12px;
+    }
+
+    .ai-turn-error .btn {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .ai-message {
+      width: fit-content;
+      max-width: 88%;
+      margin: 0 0 12px auto;
+      padding: 10px 13px;
+      border-radius: 12px 12px 4px 12px;
+      background: #e4effc;
+      color: #173959;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+
+    .ai-message-assistant {
+      margin-right: auto;
+      margin-left: 0;
+      border: 1px solid #dce5ef;
+      border-radius: 12px 12px 12px 4px;
+      background: #fff;
+      color: #1a1a1a;
+    }
+
+    .ai-references {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      white-space: normal;
+    }
+
+    .ai-references .btn {
+      min-width: 0;
+      padding: 4px 8px;
+      background: #edf6ff;
+      color: #18588f;
+      font-size: 12px;
+      text-align: left;
+    }
+
+    .ai-references .btn:hover {
+      background: #dceeff;
+    }
+
+    .ai-composer {
+      display: grid;
+      gap: 8px;
+      border-top: 1px solid #e0e6ee;
+    }
+
+    .ai-composer label {
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .ai-composer textarea {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 76px;
+      max-height: 25vh;
+      resize: vertical;
+      padding: 10px 12px;
+      border: 1px solid #ccd7e4;
+      border-radius: 8px;
+      color: inherit;
+      font: inherit;
+    }
+
+    .ai-composer-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .ai-send-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #ai-microphone {
+      display: inline-grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+    }
+
+    #ai-microphone[data-recording="true"] {
+      background: #fbe9e9;
+      color: #a02b2b;
+    }
+
+    #ai-microphone .ai-stop-icon,
+    #ai-microphone[data-recording="true"] .ai-mic-icon {
+      display: none;
+    }
+
+    #ai-microphone[data-recording="true"] .ai-stop-icon {
+      display: block;
+    }
+
+    #ai-intelligence {
+      padding: 8px 10px;
+      border: 1px solid #dce5ef;
+      background: #fff;
+      color: #435266;
+    }
+
+    #ai-intelligence[aria-pressed="true"] {
+      border-color: #bdd8f5;
+      background: #edf6ff;
+      color: #18588f;
+    }
+
+    #ai-intelligence-state {
+      margin-left: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .ai-status {
+      margin: 0;
+    }
+
+    @media (max-width: 700px) {
+      .app-header {
+        flex-wrap: wrap;
+        row-gap: 5px;
+      }
+
+      .task-header-controls {
+        order: 1;
+        flex-basis: 100%;
+      }
+
+      #ai-toggle {
+        margin-left: auto;
+      }
+
+      #task-search-input {
+        max-width: 38vw;
+      }
+
+      .view-navigation {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: min(164px, 65vw);
+        z-index: 20;
+        box-shadow: 8px 0 24px rgba(26, 43, 61, 0.12);
+      }
+
+      .app-workspace > .ai-sidebar {
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: min(100%, 530px);
+        z-index: 10;
+        box-shadow: -8px 0 24px rgba(26, 43, 61, 0.12);
+      }
+
+      .ai-sidebar-header, .ai-composer, .ai-conversation {
+        padding-inline: 10px;
+      }
+    }
+
   </style>
 </head>
 
 <body>
 
-<div style="display:flex; flex-direction:column; height:100vh;">
+<div style="display:flex; flex-direction:column; height:100vh; height:100dvh;">
 
   <!-- Top Header Bar -->
-  <div style="display:flex; align-items:center; padding:5px 20px; border-bottom:1px solid #eee; background:#fff;">
-    <div style="flex:1; display:flex; justify-content:center; align-items:center; gap:16px;">
+  <div class="app-header" style="align-items:center; padding:5px 20px; border-bottom:1px solid #eee; background:#fff;">
+    <button id="navigation-toggle" type="button" class="btn btn-secondary" aria-controls="view-navigation" aria-expanded="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" aria-hidden="true" focusable="false">
+        <path d="M4 6h16M4 12h16M4 18h16"/>
+      </svg>
+      Views
+    </button>
+    <div id="task-header-controls" class="task-header-controls">
       <div style="position:relative;">
         <input type="text" id="task-search-input" placeholder="Search tasks..."
                oninput="handleTaskSearch(this.value)"
@@ -1063,11 +1990,13 @@
         + Add Task
       </button>
     </div>
-    <div class="view-toggle-group" style="width:auto; justify-content:flex-end;">
-      <button id="btn-kanban" onclick="showView('kanban')">Kanban</button>
-      <button id="btn-calendar" onclick="showView('calendar')">Calendar</button>
-      <button id="btn-flowchart" onclick="showView('flowchart')">DAG</button>
-    </div>
+    <button id="ai-toggle" class="btn" type="button" aria-label="AI assistant" title="AI assistant" aria-controls="ai-sidebar" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M12 5a3 3 0 0 0-6-.3 4 4 0 0 0-2.5 5.8 4 4 0 0 0 .6 6.8A4 4 0 0 0 12 18V5Z"/>
+          <path d="M12 5a3 3 0 0 1 6-.3 4 4 0 0 1 2.5 5.8 4 4 0 0 1-.6 6.8A4 4 0 0 1 12 18M6 9a3 3 0 0 1 3 3m9-3a3 3 0 0 0-3 3M4.1 17.3a3 3 0 0 0 3-3m12.8 3a3 3 0 0 1-3-3"/>
+        </svg>
+    </button>
   </div>
 
   <!-- Overlay for modals -->
@@ -1078,6 +2007,8 @@
   </div>
 
   <!-- Add Task Modal -->
+  {% from 'task_categories.html' import category_picker %}
+  {% from 'task_recurrence.html' import recurrence_settings %}
   <div id="modal" class="modal" style="display:none;">
      <form method="POST" action="/create-task" class="edit-form" id="create-task-form">
         <div class="modal-two-column">
@@ -1094,6 +2025,7 @@
                     Description
                     <textarea name="description" style="min-height:60px;" placeholder="Add a description..."></textarea>
                 </label>
+                {{ category_picker() }}
 
                 <!-- Relationships -->
                 <div style="margin-top:12px;">
@@ -1179,6 +2111,8 @@
                         onchange="updateScheduleDependentOptions('create')">
                 </div>
 
+                {{ recurrence_settings() }}
+
                 <!-- Due date -->
                 <div class="side-field">
                     <div class="side-field-label">Due</div>
@@ -1208,8 +2142,40 @@
   </div>
 
 
-  <!-- Main content area (full width) -->
-  <div style="flex:1; padding:10px; display:flex; flex-direction:column; overflow:hidden;">
+  <div id="app-workspace" class="app-workspace">
+    <nav id="view-navigation" class="view-navigation" aria-label="Views" hidden>
+      <button type="button" class="btn" data-view="kanban">Kanban</button>
+      <button type="button" class="btn" data-view="calendar">Calendar</button>
+      <button type="button" class="btn" data-view="flowchart">DAG</button>
+      <button type="button" class="btn" data-view="wiki">Wiki</button>
+    </nav>
+  <!-- Task views -->
+  <main id="task-views" class="task-views" aria-label="Task views">
+    {% include 'wiki.html' %}
+
+    <div id="task-filter-bar" class="task-filter-bar" hidden>
+      <details id="category-filter" class="task-filter">
+        <summary id="category-filter-label">Categories · All</summary>
+        <div class="task-filter-panel" role="group" aria-label="Filter by categories">
+          <div id="category-filter-options" class="task-filter-options"></div>
+          <button id="category-filter-reset" class="btn btn-secondary" type="button">Clear category filter</button>
+        </div>
+      </details>
+      <select id="completion-filter" class="task-filter" aria-label="Task completion">
+        <option value="todo">To do</option>
+        <option value="done">Done</option>
+        <option value="all">All</option>
+      </select>
+      <details id="goal-filter" class="task-filter">
+        <summary id="goal-filter-label">Goals · All</summary>
+        <div class="task-filter-panel" role="group" aria-label="Filter by related goals">
+          <input id="goal-filter-search" type="search" aria-label="Search goals" placeholder="Search goals">
+          <div id="goal-filter-options" class="task-filter-options"></div>
+          <p id="goal-filter-empty" hidden>No goals found.</p>
+          <button id="goal-filter-reset" class="btn btn-secondary" type="button">Clear goal filter</button>
+        </div>
+      </details>
+    </div>
 
     <!-- Calendar View -->
     <div id="calendar-view" style="display:none; flex:1; overflow:hidden;">
@@ -1217,60 +2183,115 @@
     </div>
 
     <!-- Kanban View -->
-    <div id="kanban-view" style="display:none; flex:1; overflow-x:auto; overflow-y:hidden;">
-      <div id="kanban-inner" style="display:flex; gap:12px; height:100%; min-width:max-content;">
-        {% include 'kanban_partial.html' %}
+    <div id="kanban-view" style="display:none; flex:1; flex-direction:column; min-height:0;">
+      <p id="kanban-empty" role="status" hidden>No tasks match the current filters.</p>
+      <div class="kanban-scroll">
+        <div id="kanban-inner" style="display:flex; gap:12px; height:100%; min-width:max-content;">
+          {% include 'kanban_partial.html' %}
+        </div>
       </div>
     </div>
 
     <!-- D3 Flowchart View -->
     <div id="flowchart-view" style="display:none; flex:1; flex-direction:column; height:100%;">
-      <div style="position:relative; display:flex; justify-content:center; align-items:center; margin-bottom:8px;">
-        <div style="position:absolute; left:0; display:flex; align-items:center; gap:6px;">
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
+        <div style="display:flex; align-items:center; gap:6px;">
           <label for="edge-filter" style="font-size:13px; color:#555;">Edges:</label>
           <select id="edge-filter" onchange="applyEdgeFilter()" style="padding:4px 8px; border-radius:4px; border:1px solid #ccc; font-size:13px;">
             <option value="transitive">Transitive</option>
             <option value="all">All</option>
           </select>
         </div>
-        <div class="graph-legend">
-          <div class="graph-legend-item">
-            <div class="graph-legend-dot" style="background:#2196f3;"></div>
-            <span>Free</span>
-          </div>
-          <div class="graph-legend-item">
-            <div class="graph-legend-dot" style="background:#c62828;"></div>
-            <span>Blocked</span>
-          </div>
-          <div class="graph-legend-item">
-            <div class="graph-legend-dot" style="background:#da8f1f;"></div>
-            <span>Event</span>
-          </div>
-          <div class="graph-legend-item">
-            <div class="graph-legend-dot" style="background:#757575;"></div>
-            <span>Awaiting</span>
-          </div>
-          <div class="graph-legend-item">
-            <div class="graph-legend-dot" style="background:#9300ef;"></div>
-            <span>Goal</span>
-          </div>
-          <div id="redundant-edge-legend" class="graph-legend-item" style="display:none;">
-            <div style="width:20px; height:3px; background:#c62828; margin-right:6px;"></div>
-            <span>Redundant</span>
-          </div>
+        <div id="redundant-edge-legend" class="graph-legend" style="display:none;">
+          <div style="width:20px; height:3px; background:#c62828;"></div>
+          <span>Redundant</span>
         </div>
       </div>
-      <div id="flowchart-container" style="flex:1; background:#fafafa; border-radius:8px; overflow:hidden; position:relative;">
+      <div id="flowchart-container">
       </div>
     </div>
 
-  </div>
+  </main>
 
+    <aside id="ai-sidebar" class="ai-sidebar" aria-labelledby="ai-heading" hidden>
+      <nav class="ai-history" aria-labelledby="ai-history-title">
+        <div class="ai-history-header">
+          <h2 id="ai-history-title">Chats</h2>
+          <button id="ai-new-chat" type="button" class="btn btn-secondary" title="New chat" aria-label="New chat">+</button>
+        </div>
+        <div id="ai-chat-list" class="ai-chat-list">
+          <p id="ai-history-status" class="ai-history-status" role="status">Loading chats…</p>
+        </div>
+        <div id="ai-chat-menu" class="ai-chat-menu-options" hidden>
+          <button id="ai-delete-chat" type="button" class="btn">Delete chat</button>
+        </div>
+      </nav>
+      <div class="ai-chat-pane">
+        <div class="ai-sidebar-header">
+          <div>
+            <h2 id="ai-heading">AI assistant</h2>
+            <p>Qwen3.5 9B · Local</p>
+          </div>
+          <button id="ai-close" type="button" class="btn btn-secondary" aria-label="Close AI sidebar">×</button>
+        </div>
+        <div id="ai-conversation" class="ai-conversation">
+          <div id="ai-messages" role="log" aria-label="Conversation"></div>
+        </div>
+        <form id="ai-composer" class="ai-composer">
+          <label for="ai-input">Message</label>
+          <textarea id="ai-input" rows="2" placeholder="Ask about a task, goal, or plan"></textarea>
+          <div class="ai-composer-footer">
+            <button id="ai-intelligence" type="button" class="btn" aria-pressed="false" title="Use thinking mode for the next reply">
+              Intelligence <span id="ai-intelligence-state" aria-hidden="true">Off</span>
+            </button>
+            <div class="ai-send-controls">
+              <button id="ai-microphone" type="button" class="btn btn-secondary" aria-label="Dictate message" title="Dictate message">
+                <svg class="ai-mic-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="12" rx="3"/>
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6"/>
+                </svg>
+                <svg class="ai-stop-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="6" y="6" width="12" height="12" rx="2"/>
+                </svg>
+              </button>
+              <button id="ai-send" type="submit" class="btn btn-primary" disabled>Send</button>
+            </div>
+          </div>
+          <p id="ai-status" class="ai-status" role="status"></p>
+        </form>
+      </div>
+    </aside>
+  </div>
 </div>
 
 <!-- Task Modal Container -->
 <div id="task-modal" class="modal" style="display:none;">
 </div>
+
+<dialog id="habit-completion-dialog" class="habit-completion-dialog" aria-labelledby="habit-completion-title">
+  <form id="habit-completion-form">
+    <h2 id="habit-completion-title"></h2>
+    <label for="habit-completion-time">Completed at</label>
+    <input id="habit-completion-time" name="completed_at" type="datetime-local" required>
+    <label for="habit-completion-description">Description (optional)</label>
+    <textarea id="habit-completion-description" name="description" maxlength="4000" rows="3"></textarea>
+    <p id="habit-completion-error" role="alert" hidden></p>
+    <div class="habit-completion-actions">
+      <button id="habit-completion-cancel" type="button" class="btn btn-secondary">Cancel</button>
+      <button id="habit-completion-save" type="submit" class="btn btn-primary">Record completion</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="habit-entry-dialog" class="habit-completion-dialog" aria-labelledby="habit-entry-title">
+  <h2 id="habit-entry-title"></h2>
+  <p id="habit-entry-date" role="status"></p>
+  <p id="habit-entry-description" hidden></p>
+  <form method="dialog" class="habit-completion-actions">
+    <button type="submit" class="btn btn-secondary">Close</button>
+  </form>
+</dialog>
+<div id="habit-completion-toast" class="toast" role="status"></div>
 
 <!-- Toast Notification for Complete -->
 <div id="toast" class="toast">
@@ -1335,11 +2356,43 @@
 
 <!-- D3.js for flowchart -->
 <script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="{{ url_for('static', filename='wiki.js') }}"></script>
 
 <script>
-  // Check URL param first, then localStorage, then default to kanban
-  const urlParams = new URLSearchParams(window.location.search);
-  let currentView = urlParams.get('view') || localStorage.getItem('pmtool_view') || 'kanban';
+  function viewFromURL() {
+    return new URLSearchParams(window.location.search).get('view') || 'kanban';
+  }
+
+  let currentView = viewFromURL();
+  const viewNavigation = document.getElementById('view-navigation');
+  const navigationToggle = document.getElementById('navigation-toggle');
+  const navigationButtons = viewNavigation.querySelectorAll('[data-view]');
+  const narrowNavigation = window.matchMedia('(max-width: 700px)');
+
+  function setNavigationOpen(open) {
+    viewNavigation.hidden = !open;
+    navigationToggle.setAttribute('aria-expanded', String(open));
+    if (currentView === 'calendar' && calendarInstance) calendarInstance.updateSize();
+  }
+
+  navigationToggle.addEventListener('click', () => setNavigationOpen(viewNavigation.hidden));
+  navigationButtons.forEach(button => {
+    button.addEventListener('click', () => {
+      showView(button.dataset.view);
+      if (narrowNavigation.matches) {
+        setNavigationOpen(false);
+        navigationToggle.focus();
+      }
+    });
+  });
+  for (const control of [viewNavigation, navigationToggle]) {
+    control.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || viewNavigation.hidden) return;
+      event.stopPropagation();
+      setNavigationOpen(false);
+      navigationToggle.focus();
+    });
+  }
 
   // Flowchart variables
   let flowchartSvg = null;
@@ -1348,6 +2401,18 @@
   let flowchartG = null;
   let flowchartNodes = [];
   let flowchartEdges = [];
+  let flowchartCommandDown = false;
+
+  // Some mouse wheel events omit the modifier flag even while Command is held.
+  window.addEventListener('keydown', event => {
+    flowchartCommandDown = event.key === 'Meta' || event.metaKey;
+  }, {capture: true});
+  window.addEventListener('keyup', event => {
+    flowchartCommandDown = event.key !== 'Meta' && event.metaKey;
+  }, {capture: true});
+  window.addEventListener('blur', () => {
+    flowchartCommandDown = false;
+  });
 
   // Flowchart interaction state
   let dragState = null;
@@ -1379,7 +2444,7 @@
     deleteToast.restoreFromStorage();
 
     // Initialize FullCalendar
-    calendarInstance = new FullCalendar.Calendar(document.getElementById('calendar'), {
+    calendarInstance = window.FullCalendar ? new FullCalendar.Calendar(document.getElementById('calendar'), {
       initialView: 'dayGridMonth',
       firstDay: 1, // ← Monday
       height: '100%',
@@ -1390,18 +2455,7 @@
         center: 'title',
         right: 'dayGridMonth,timeGridWeek,timeGridDay'
       },
-      events: [
-        {% for event in calendar_events %}
-            {
-              id: "{{ event.id }}",
-              title: "{{ event.title }}",
-              start: "{{ event.start }}",
-              backgroundColor: "{{ event.color }}",
-              borderColor: "{{ event.color }}",
-              display: 'block'
-            },
-        {% endfor %}
-      ],
+      events: '/api/calendar-events',
       eventClick: function(info) {
         // Open task modal when clicking a calendar event
         openTask(parseInt(info.event.id));
@@ -1427,47 +2481,56 @@
           alert('Failed to reschedule task');
         }
       }
-    });
-    calendarInstance.render();
+    }) : null;
+    calendarInstance?.render();
 
-    // Restore saved view on page load
-    showView(currentView);
+    showView(currentView, false);
+    setNavigationOpen(!narrowNavigation.matches);
   });
 
-  function showView(view) {
+  window.addEventListener('popstate', () => showView(viewFromURL(), false));
+
+  function showView(view, updateURL = true) {
     // Redirect old view names
     if (view === 'graph') view = 'flowchart';
     if (view === 'habits' || view === 'logs') view = 'kanban';
+    if (!['calendar', 'kanban', 'flowchart', 'wiki'].includes(view)) view = 'kanban';
+
+    currentView = view;
 
     // Hide all views
     document.getElementById('calendar-view').style.display = 'none';
     document.getElementById('kanban-view').style.display = 'none';
     document.getElementById('flowchart-view').style.display = 'none';
-    // Remove active class from all buttons
-    document.getElementById('btn-calendar').classList.remove('active');
-    document.getElementById('btn-kanban').classList.remove('active');
-    document.getElementById('btn-flowchart').classList.remove('active');
+    document.getElementById('wiki-view').hidden = view !== 'wiki';
+    taskFilters.show(view);
+    navigationButtons.forEach(button => {
+      if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
 
-    // Show selected view and activate button
+    // Show selected view
     if (view === 'calendar') {
       document.getElementById('calendar-view').style.display = 'block';
-      document.getElementById('btn-calendar').classList.add('active');
       if (calendarInstance) {
         calendarInstance.updateSize();
       }
     } else if (view === 'kanban') {
-      document.getElementById('kanban-view').style.display = 'block';
-      document.getElementById('btn-kanban').classList.add('active');
+      document.getElementById('kanban-view').style.display = 'flex';
+      refreshKanban();
     } else if (view === 'flowchart') {
       document.getElementById('flowchart-view').style.display = 'flex';
-      document.getElementById('btn-flowchart').classList.add('active');
-      loadFlowchart();
     }
 
-    currentView = view;
-    localStorage.setItem('pmtool_view', view);
+    if (updateURL) {
+      const url = new URL(window.location.href);
+      if (view === 'kanban') url.searchParams.delete('view');
+      else url.searchParams.set('view', view);
+      if (url.href !== window.location.href) window.history.pushState(null, '', url);
+    }
+    if (view === 'wiki') return wikiUI.show();
+    if (view === 'flowchart') return refreshFlowchart();
   }
-
 
   function pastelize(hex, mix = 0.15) {
     const r = parseInt(hex.slice(1, 3), 16);
@@ -1519,72 +2582,301 @@
     'Complete':  _cs.getPropertyValue('--status-complete').trim(),
   };
 
-  async function refreshKanban() {
+  const STATUS_SURFACES = Object.fromEntries(Object.keys(STATUS_COLORS).map(status =>
+    [status, _cs.getPropertyValue('--status-' + status.toLowerCase() + '-surface').trim()],
+  ));
+  const NODE_STROKE_WIDTH = 1;
+
+  const taskFilters = (() => {
+    const bar = document.getElementById('task-filter-bar');
+    const goals = document.getElementById('goal-filter');
+    const categories = document.getElementById('category-filter');
+    const completion = document.getElementById('completion-filter');
+    const goalOptions = document.getElementById('goal-filter-options');
+    const goalSearch = document.getElementById('goal-filter-search');
+    const categoryOptions = document.getElementById('category-filter-options');
+    const categoryReset = document.getElementById('category-filter-reset');
+    const board = document.getElementById('kanban-inner');
+    let availableGoals = '';
+    let availableCategories = '';
+
+    function readSelection(key, defaults) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(key));
+        if (Array.isArray(saved)) return new Set(saved.map(String));
+      } catch {}
+      return new Set(defaults);
+    }
+
+    const goalKey = 'pmtool_related_goals';
+    const categoryKey = 'pmtool_kanban_categories';
+    const completionKey = 'pmtool_kanban_completion';
+    const selectedGoals = readSelection(goalKey, []);
+    const selectedCategories = readSelection(categoryKey, []);
+    const completionModes = [...completion.options].map(option => option.value);
+    const savedCompletion = localStorage.getItem(completionKey);
+    if (completionModes.includes(savedCompletion)) completion.value = savedCompletion;
+
+    function setCompletion(mode) {
+      if (!completionModes.includes(mode)) return;
+      completion.value = mode;
+      localStorage.setItem(completionKey, mode);
+      if (currentView === 'kanban') refreshKanban();
+    }
+
+    completion.addEventListener('change', () => setCompletion(completion.value));
+
+    function applyGoalSearch() {
+      const term = goalSearch.value.trim().toLowerCase();
+      let matches = 0;
+      goalOptions.querySelectorAll('label').forEach(label => {
+        label.hidden = !label.textContent.toLowerCase().includes(term);
+        if (!label.hidden) matches++;
+      });
+      document.getElementById('goal-filter-empty').hidden = matches > 0;
+    }
+
+    function updateGoalLabel() {
+      document.getElementById('goal-filter-label').textContent =
+        selectedGoals.size ? 'Goals · ' + selectedGoals.size + ' selected' : 'Goals · All';
+      document.getElementById('goal-filter-reset').disabled = !selectedGoals.size;
+    }
+
+    function changeGoals() {
+      localStorage.setItem(goalKey, JSON.stringify([...selectedGoals]));
+      updateGoalLabel();
+      if (currentView === 'flowchart') refreshFlowchart();
+      else if (currentView === 'kanban') refreshKanban();
+    }
+
+    function syncGoals(items) {
+      const signature = JSON.stringify(items);
+      if (availableGoals === signature) return;
+      availableGoals = signature;
+      const valid = new Set(items.map(item => String(item.id)));
+      for (const id of selectedGoals) {
+        if (!valid.has(id)) selectedGoals.delete(id);
+      }
+      localStorage.setItem(goalKey, JSON.stringify([...selectedGoals]));
+      goalOptions.replaceChildren(...items.map(item => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        const title = document.createElement('span');
+        input.type = 'checkbox';
+        input.value = String(item.id);
+        input.checked = selectedGoals.has(input.value);
+        title.textContent = item.title;
+        label.append(input, title);
+        return label;
+      }));
+      updateGoalLabel();
+      applyGoalSearch();
+    }
+
+    function updateCategoryLabel() {
+      document.getElementById('category-filter-label').textContent =
+        selectedCategories.size ? 'Categories · ' + selectedCategories.size + ' selected' : 'Categories · All';
+      categoryReset.disabled = !selectedCategories.size;
+    }
+
+    function syncCategories(items) {
+      const signature = JSON.stringify(items);
+      if (availableCategories === signature) return;
+      availableCategories = signature;
+      const valid = new Set(items.map(item => String(item.id)));
+      for (const id of selectedCategories) {
+        if (!valid.has(id)) selectedCategories.delete(id);
+      }
+      localStorage.setItem(categoryKey, JSON.stringify([...selectedCategories]));
+      categoryOptions.replaceChildren(...items.map(({id, name, colors: [fill, ink]}) => {
+        const label = document.createElement('label');
+        const option = document.createElement('input');
+        const chip = document.createElement('span');
+        option.type = 'checkbox';
+        option.value = String(id);
+        option.checked = selectedCategories.has(option.value);
+        chip.className = 'category-chip';
+        chip.textContent = name;
+        chip.style.backgroundColor = fill;
+        chip.style.color = ink;
+        label.append(option, chip);
+        return label;
+      }));
+      updateCategoryLabel();
+    }
+
+    function changeCategories() {
+      localStorage.setItem(categoryKey, JSON.stringify([...selectedCategories]));
+      updateCategoryLabel();
+      refreshKanban();
+    }
+
+    categoryOptions.addEventListener('change', event => {
+      const option = event.target;
+      if (option.checked) selectedCategories.add(option.value);
+      else selectedCategories.delete(option.value);
+      changeCategories();
+    });
+    categoryReset.addEventListener('click', () => {
+      selectedCategories.clear();
+      categoryOptions.querySelectorAll('input').forEach(option => { option.checked = false; });
+      changeCategories();
+    });
+
+    goalOptions.addEventListener('change', event => {
+      const input = event.target;
+      if (input.checked) selectedGoals.add(input.value);
+      else selectedGoals.delete(input.value);
+      changeGoals();
+    });
+    document.getElementById('goal-filter-reset').addEventListener('click', () => {
+      selectedGoals.clear();
+      goalOptions.querySelectorAll('input').forEach(input => { input.checked = false; });
+      changeGoals();
+    });
+    goalSearch.addEventListener('input', applyGoalSearch);
+
+    document.addEventListener('click', event => {
+      for (const menu of [goals, categories]) {
+        if (!menu.contains(event.target)) menu.open = false;
+      }
+    });
+    bar.addEventListener('keydown', event => {
+      event.stopPropagation();
+      const menu = event.target.closest('details');
+      if (event.key === 'Escape' && menu?.open) {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
+    });
+
+    function afterBoardUpdate() {
+      syncGoals(JSON.parse(board.querySelector('.kanban-goal-options').textContent));
+      syncCategories(JSON.parse(board.querySelector('.kanban-category-options').textContent));
+      document.getElementById('kanban-empty').hidden = Boolean(board.querySelector('[data-task-id], [data-habit-completion-id]'));
+    }
+
+    afterBoardUpdate();
+    return {
+      show(view) {
+        bar.hidden = view !== 'kanban' && view !== 'flowchart';
+        categories.hidden = view !== 'kanban';
+        completion.hidden = view !== 'kanban';
+        goals.open = false;
+        categories.open = false;
+      },
+      query(kanban = false) {
+        const params = new URLSearchParams();
+        [...selectedGoals].sort().forEach(id => params.append('goal_id', id));
+        if (kanban) {
+          params.set('completion', completion.value);
+          [...selectedCategories].sort().forEach(id => params.append('category_id', id));
+        }
+        return params.size ? '?' + params.toString() : '';
+      },
+      setCompletion,
+      setGoals(ids) {
+        selectedGoals.clear();
+        ids.forEach(id => selectedGoals.add(String(id)));
+        goalOptions.querySelectorAll('input').forEach(input => {
+          input.checked = selectedGoals.has(input.value);
+        });
+        changeGoals();
+      },
+      syncGoals,
+      afterBoardUpdate,
+    };
+  })();
+
+  let kanbanRefresh;
+  async function refreshKanban({preserveScroll = false} = {}) {
+    kanbanRefresh?.abort();
+    const request = new AbortController();
+    kanbanRefresh = request;
     try {
-      const response = await fetch('/kanban-partial');
+      const response = await fetch('/kanban-partial' + taskFilters.query(true), {signal: request.signal});
+      if (!response.ok) throw new Error('Could not load Kanban.');
       const html = await response.text();
-      document.getElementById('kanban-inner').innerHTML = html;
+      if (request.signal.aborted || currentView !== 'kanban') return;
+      const board = document.getElementById('kanban-inner');
+      const scrollPositions = new Map();
+      if (preserveScroll) {
+        for (const column of board.querySelectorAll('.kanban-column')) {
+          scrollPositions.set(column.dataset.status, column.querySelector('.kanban-column-body').scrollTop);
+        }
+      }
+      board.innerHTML = html;
+      taskFilters.afterBoardUpdate();
+      if (preserveScroll) {
+        for (const column of board.querySelectorAll('.kanban-column')) {
+          column.querySelector('.kanban-column-body').scrollTop = scrollPositions.get(column.dataset.status) ?? 0;
+        }
+      }
       initKanbanDragDrop();
     } catch (error) {
-      console.error('Error refreshing kanban:', error);
+      if (error.name !== 'AbortError') console.error('Error refreshing kanban:', error);
     }
+  }
+
+  let flowchartRefresh;
+  let renderedGoalQuery = null;
+
+  function showFlowchartMessage(container, text) {
+    const message = document.createElement('p');
+    message.className = 'flowchart-message';
+    message.textContent = text;
+    container.replaceChildren(message);
   }
 
   async function refreshFlowchart() {
-    // Reload flowchart data and re-render
-    if (!flowchartSvg) return;
+    flowchartRefresh?.abort();
+    const request = new AbortController();
+    flowchartRefresh = request;
+    const container = document.getElementById('flowchart-container');
 
     try {
-      const response = await fetch('/api/graph-data');
-      flowchartData = await response.json();
+      const response = await fetch('/api/graph-data' + taskFilters.query(), {signal: request.signal});
+      if (!response.ok) throw new Error('Could not load the DAG.');
+      const data = await response.json();
+      if (request.signal.aborted || currentView !== 'flowchart') return;
+      taskFilters.syncGoals(data.goals);
+      const query = taskFilters.query();
+      const refit = renderedGoalQuery === null ? Boolean(query) : renderedGoalQuery !== query;
+      renderedGoalQuery = query;
+      flowchartData = data;
 
-      // Recalculate layout (rebuilds flowchartNodes and flowchartEdges from flowchartData)
-      calculateFlowchartLayout();
-
-      // Clean up waypoints
-      flowchartEdges.forEach(edge => {
-        cleanupWaypoints(edge);
-      });
-
-      // Clear and redraw
-      flowchartG.selectAll('g.edges').remove();
-      flowchartG.selectAll('g.nodes').remove();
-      flowchartG.selectAll('.alignment-guide').remove();
-
-      const edgesGroup = flowchartG.append('g').attr('class', 'edges');
-      renderFlowchartEdges(edgesGroup);
-
-      const nodesGroup = flowchartG.append('g').attr('class', 'nodes');
-      renderFlowchartNodes(nodesGroup);
-
-      // Reset selection state
-      selectedEdge = null;
-      highlightedNodeId = null;
+      deselectEdge();
       selectedNodeIds.clear();
+      highlightedNodeId = null;
 
-    } catch (error) {
-      console.error('Error refreshing flowchart:', error);
-    }
-  }
-
-  async function loadFlowchart() {
-    if (flowchartSvg) return; // Already loaded
-
-    try {
-      const response = await fetch('/api/graph-data');
-      flowchartData = await response.json();
-
-      if (flowchartData.nodes.length === 0) {
-        document.getElementById('flowchart-container').innerHTML =
-          '<div style="display:flex; align-items:center; justify-content:center; height:100%; color:#666;">No tasks to display. Create some tasks with dependencies to see the flowchart.</div>';
+      if (!data.nodes.length) {
+        flowchartSvg?.interrupt();
+        flowchartSvg = null;
+        flowchartG = null;
+        flowchartNodes = [];
+        flowchartEdges = [];
+        showFlowchartMessage(container, query
+          ? 'No DAG tasks match the selected goals.'
+          : 'Create a goal and link its tasks to see them on the DAG.');
         return;
       }
 
-      initFlowchart();
+      if (!flowchartSvg) {
+        container.replaceChildren();
+        initFlowchart();
+      } else {
+        calculateFlowchartLayout();
+        flowchartEdges.forEach(edge => cleanupWaypoints(edge));
+        flowchartG.selectAll('g.edges, g.nodes, .alignment-guide').remove();
+        renderFlowchartEdges(flowchartG.append('g').attr('class', 'edges'));
+        renderFlowchartNodes(flowchartG.append('g').attr('class', 'nodes'));
+      }
+
+      if (refit) fitFlowchart();
     } catch (error) {
-      console.error('Error loading flowchart:', error);
-      document.getElementById('flowchart-container').innerHTML =
-        '<div style="display:flex; align-items:center; justify-content:center; height:100%; color:#c00;">Error loading flowchart. Check console for details.</div>';
+      if (error.name === 'AbortError') return;
+      console.error('Error refreshing flowchart:', error);
+      if (!flowchartSvg) showFlowchartMessage(container, 'Could not load the DAG. Try opening the view again.');
     }
   }
 
@@ -1592,6 +2884,7 @@
     const container = document.getElementById('flowchart-container');
     const width = container.clientWidth;
     const height = container.clientHeight;
+    const interactiveElements = '.node, .edge-hitarea, .port-handle, .waypoint-handle, .segment-handle, .node-connector';
 
     // Clear any existing content (except instructions)
     d3.select('#flowchart-container svg').remove();
@@ -1601,7 +2894,6 @@
       .append('svg')
       .attr('width', '100%')
       .attr('height', '100%')
-      .style('cursor', 'default')
       .on('click', (event) => {
         // Ignore if we just finished a node interaction (race condition prevention)
         if (justFinishedNodeInteraction) {
@@ -1609,16 +2901,7 @@
           return;
         }
         // Ignore if click was on an interactive element
-        const target = event.target;
-        if (target.classList && (
-          target.classList.contains('edge-hitarea') ||
-          target.classList.contains('port-handle') ||
-          target.classList.contains('waypoint-handle') ||
-          target.classList.contains('node-connector') ||
-          target.closest('.node')
-        )) {
-          return;
-        }
+        if (event.target.closest(interactiveElements)) return;
         // Deselect edge, node highlight, and multi-selection when clicking empty space
         deselectEdge();
         highlightedNodeId = null;
@@ -1633,18 +2916,11 @@
             const color = STATUS_COLORS[d.status] || '#999';
             return d3.color(color).darker(0.3).toString();
           })
-          .attr('stroke-width', 2);
+          .attr('stroke-width', NODE_STROKE_WIDTH);
       })
       .on('mousedown', (event) => {
-        // Only start rubber-band on empty space with left button
-        if (event.button !== 0) return;
-        const target = event.target;
-        if (target.closest('.node') || (target.classList && (
-          target.classList.contains('edge-hitarea') ||
-          target.classList.contains('port-handle') ||
-          target.classList.contains('waypoint-handle') ||
-          target.classList.contains('node-connector')
-        ))) return;
+        // Shift-drag on the background draws a selection box.
+        if (event.button !== 0 || !event.shiftKey || event.target.closest(interactiveElements)) return;
 
         const svgNode = flowchartSvg.node();
         const pt = svgNode.createSVGPoint();
@@ -1725,29 +3001,44 @@
         selectionBoxState = null;
       });
 
-    // Add zoom behavior — only wheel events (pinch-to-zoom); no click-drag panning
     flowchartZoom = d3.zoom()
       .scaleExtent([0.1, 4])
+      .clickDistance(DRAG_THRESHOLD)
       .filter((event) => {
-        // Only allow wheel events with ctrlKey (pinch-to-zoom)
-        if (event.type === 'wheel') return event.ctrlKey;
-        // Block all mouse-based zoom/pan (panning handled by trackpad wheel events)
-        return false;
+        return event.type === 'mousedown' && event.button === 0 &&
+          !event.shiftKey && !event.ctrlKey && !event.target.closest(interactiveElements);
+      })
+      .on('start', (event) => {
+        if (event.sourceEvent?.type === 'mousedown') flowchartSvg.classed('is-panning', true);
       })
       .on('zoom', (event) => {
         flowchartG.attr('transform', event.transform);
+      })
+      .on('end', () => {
+        flowchartSvg.classed('is-panning', false);
       });
 
-    flowchartSvg.call(flowchartZoom);
+    flowchartSvg.call(flowchartZoom).on('wheel.zoom', null);
 
-    // Trackpad swipe → pan (plain wheel events without ctrlKey)
-    flowchartSvg.on('wheel', (event) => {
-      if (event.ctrlKey) return; // let d3.zoom handle pinch-to-zoom
+    d3.select(container).on('wheel.flowchart', (event) => {
+      if (!flowchartSvg) return;
       event.preventDefault();
-      const transform = d3.zoomTransform(flowchartSvg.node());
-      const newTransform = transform.translate(-event.deltaX / transform.k, -event.deltaY / transform.k);
-      flowchartSvg.call(flowchartZoom.transform, newTransform);
-    }, {passive: false});
+      const svg = flowchartSvg.node();
+      const command = event.metaKey || flowchartCommandDown;
+      if (command || event.ctrlKey) {
+        const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+        const rate = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 0.05
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 1 : 0.002;
+        const exponent = delta * rate * (command ? 2 : -10);
+        const factor = 2 ** Math.max(-2, Math.min(2, exponent));
+        flowchartSvg.call(flowchartZoom.scaleBy, factor, d3.pointer(event, svg));
+      } else {
+        const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? container.clientHeight : 1;
+        const scale = d3.zoomTransform(svg).k;
+        flowchartSvg.call(flowchartZoom.translateBy, -event.deltaX * pixels / scale, -event.deltaY * pixels / scale);
+      }
+    }, {capture: true, passive: false});
 
     // Create main group for zoom/pan
     flowchartG = flowchartSvg.append('g');
@@ -1788,7 +3079,7 @@
       cleanupWaypoints(edge);
       const newLength = edge.waypoints ? edge.waypoints.length : 0;
       // Save if waypoints were cleaned up
-      if (originalLength !== newLength) {
+      if (originalLength !== newLength && !taskFilters.query()) {
         saveEdgeCustomization(edge);
       }
     });
@@ -1801,30 +3092,12 @@
     const nodesGroup = flowchartG.append('g').attr('class', 'nodes');
     renderFlowchartNodes(nodesGroup);
 
-    // Set default zoom to readable scale (1.0) centered on the graph
-    setTimeout(() => {
-      if (!flowchartNodes.length) return;
-
-      const container = document.getElementById('flowchart-container');
-      const width = container.clientWidth;
-      const height = container.clientHeight;
-
-      // Calculate center of the graph
-      let sumX = 0, sumY = 0;
-      flowchartNodes.forEach(n => {
-        sumX += n.x;
-        sumY += n.y;
-      });
-      const centerX = sumX / flowchartNodes.length;
-      const centerY = sumY / flowchartNodes.length;
-
-      // Set scale to 1.0 for readable text, centered on graph
-      const scale = 0.5;
-      const x = width / 2 - centerX * scale;
-      const y = height / 2 - centerY * scale;
-
-      flowchartSvg.call(flowchartZoom.transform, d3.zoomIdentity.translate(x, y).scale(scale));
-    }, 100);
+    const centerX = d3.mean(flowchartNodes, node => node.x);
+    const centerY = d3.mean(flowchartNodes, node => node.y);
+    const scale = 0.5;
+    const x = width / 2 - centerX * scale;
+    const y = height / 2 - centerY * scale;
+    flowchartSvg.call(flowchartZoom.transform, d3.zoomIdentity.translate(x, y).scale(scale));
   }
 
   function calculateFlowchartLayout() {
@@ -2153,6 +3426,7 @@
   }
 
   function applyEdgeFilter() {
+    if (!flowchartG) return;
     // Re-render edges with the new filter
     const edgesGroup = flowchartG.select('g.edges');
     edgesGroup.selectAll('path.edge').remove();
@@ -2329,21 +3603,21 @@
         openTask(d.id);
       });
 
-    // Node rectangle - use status color as fill with white text
+    // Keep the status-colored outline around each pastel node.
     nodeGroups.append('rect')
       .attr('width', d => d.width)
       .attr('height', d => d.height)
       .attr('rx', 8)
       .attr('ry', 8)
-      .attr('fill', d => STATUS_COLORS[d.status] || '#999')
+      .attr('fill', d => STATUS_SURFACES[d.status] || '#f1f5f9')
       .attr('stroke', d => {
         // Slightly darker border
         const color = STATUS_COLORS[d.status] || '#999';
         return d3.color(color).darker(0.3).toString();
       })
-      .attr('stroke-width', 2);
+      .attr('stroke-width', NODE_STROKE_WIDTH);
 
-    // Node label - white text with wrapping
+    // Wrap the node label inside the pastel fill.
     nodeGroups.each(function(d) {
       const g = d3.select(this);
       const text = d.label;
@@ -2388,7 +3662,7 @@
           .attr('y', startY + i * lineHeight)
           .attr('text-anchor', 'middle')
           .attr('dominant-baseline', 'middle')
-          .attr('fill', '#fff')
+          .attr('fill', '#20252d')
           .attr('font-size', fontSize + 'px')
           .attr('font-weight', '500')
           .attr('font-family', 'Inter, sans-serif')
@@ -2414,7 +3688,7 @@
         const color = STATUS_COLORS[d.status] || '#999';
         return d3.color(color).darker(0.3).toString();
       })
-      .attr('stroke-width', d => selectedNodeIds.has(d.id) ? 3 : 2)
+      .attr('stroke-width', d => selectedNodeIds.has(d.id) ? 2 : NODE_STROKE_WIDTH)
       .attr('stroke-dasharray', d => selectedNodeIds.has(d.id) ? '6,3' : 'none');
   }
 
@@ -2578,7 +3852,7 @@
           const color = STATUS_COLORS[d.status] || '#999';
           return d3.color(color).darker(0.3).toString();
         })
-        .attr('stroke-width', 2);
+        .attr('stroke-width', NODE_STROKE_WIDTH);
       highlightedNodeId = null;
       return;
     }
@@ -2591,14 +3865,14 @@
         const color = STATUS_COLORS[d.status] || '#999';
         return d3.color(color).darker(0.3).toString();
       })
-      .attr('stroke-width', 2);
+      .attr('stroke-width', NODE_STROKE_WIDTH);
 
     // Highlight the selected node with blue border
     flowchartG.selectAll('g.node')
       .filter(d => d.id === nodeId)
       .select('rect')
       .attr('stroke', '#2196f3')
-      .attr('stroke-width', 3);
+      .attr('stroke-width', 2);
 
     // Reset all edges first (preserving redundant coloring)
     flowchartG.selectAll('path.edge')
@@ -3685,11 +4959,11 @@
     const graphHeight = maxY - minY;
     const padding = 50;
 
-    const scale = Math.min(
+    const scale = Math.max(0.1, Math.min(
       (width - padding * 2) / graphWidth,
       (height - padding * 2) / graphHeight,
       1.5
-    );
+    ));
 
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
@@ -3707,7 +4981,7 @@
     if (!flowchartSvg) return;
     flowchartSvg.remove();
     flowchartSvg = null;
-    loadFlowchart();
+    refreshFlowchart();
   }
 
   // ========== End Flowchart Functions ==========
@@ -3715,10 +4989,13 @@
 
 
   function openTask(id) {
-    fetch(`/task/${id}`)
+    Promise.resolve(taskCategorySaves.get(String(id)))
+      .then(() => fetch(`/task/${id}`))
       .then(r => r.text())
       .then(html => {
-        document.getElementById('task-modal').innerHTML = html;
+        const modal = document.getElementById('task-modal');
+        modal.innerHTML = html;
+        loadTaskCategories(modal);
         document.getElementById('overlay').style.display = 'block';
         document.getElementById('task-modal').style.display = 'block';
 
@@ -3835,12 +5112,6 @@
   });
 
 
-  function openModal() {
-    document.getElementById('redirect-view-input').value = currentView;
-    document.getElementById('overlay').style.display = 'block';
-    document.getElementById('modal').style.display = 'block';
-  }
-
   function closeModal() {
     // If a task is open in the edit modal, refresh dependencies before closing
     if (currentEditTaskId) {
@@ -3855,6 +5126,23 @@
 
 
   // Enable/disable fixed_time based on scheduled datetime
+  function syncRecurrence(form) {
+    const settings = form.querySelector('.recurrence-settings');
+    settings.hidden = settings.disabled = !form.elements.recurring.checked;
+    const frequency = form.elements.recurrence_frequency.value;
+    const end = form.elements.recurrence_end_type.value;
+    for (const [selector, visible] of [
+      ['.recurrence-weekdays', frequency === 'weekly'],
+      ['.recurrence-monthly', frequency === 'monthly'],
+      ['.recurrence-end-count', end === 'after'],
+      ['.recurrence-end-date', end === 'on_date'],
+    ]) {
+      const group = settings.querySelector(selector);
+      group.hidden = !visible;
+      group.querySelectorAll('input, select').forEach(input => { input.disabled = !visible; });
+    }
+  }
+
   function updateScheduleDependentOptions(prefix) {
     const scheduledInput = document.getElementById(prefix + '-scheduled-datetime');
     const hasScheduled = scheduledInput && scheduledInput.value;
@@ -3907,7 +5195,7 @@
   }
 
   function handleDragOver(e) {
-    // Only allow drop if dragging from Blocked column
+    // Only blocked cards can be dropped into Goals.
     if (draggedSourceStatus === 'Blocked') {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
@@ -4007,12 +5295,112 @@
   function openDeletedTask()  { deleteToast.openTask(); }
   function undoDelete()       { deleteToast.undo('undo-delete'); }
 
+  const habitCompletionDialog = document.getElementById('habit-completion-dialog');
+  const habitCompletionForm = document.getElementById('habit-completion-form');
+  const habitCompletionSave = document.getElementById('habit-completion-save');
+  const habitCompletionCancel = document.getElementById('habit-completion-cancel');
+  const habitCompletionError = document.getElementById('habit-completion-error');
+  let habitConfirmation;
+  let habitCompletionToastTimer;
+
+  function showHabitCompletion(confirmation) {
+    if (habitCompletionDialog.open) return;
+    habitConfirmation = confirmation;
+    habitCompletionForm.reset();
+    habitCompletionError.hidden = true;
+    document.getElementById('habit-completion-title').textContent = confirmation.title;
+    habitCompletionForm.elements.completed_at.value = confirmation.completed_at;
+    habitCompletionDialog.showModal();
+  }
+
+  async function openHabitCompletionDetails(id, button) {
+    const dialog = document.getElementById('habit-entry-dialog');
+    if (dialog.open) return;
+    dialog.dataset.entryId = String(id);
+    const title = document.getElementById('habit-entry-title');
+    const date = document.getElementById('habit-entry-date');
+    const description = document.getElementById('habit-entry-description');
+    title.textContent = button.querySelector('.task-title').textContent;
+    date.textContent = 'Loading completion…';
+    description.hidden = true;
+    dialog.showModal();
+    try {
+      const response = await fetch(`/api/habit-completions/${id}`);
+      if (!response.ok) throw new Error('Could not load this completion.');
+      const entry = await response.json();
+      if (dialog.dataset.entryId !== String(id)) return;
+      title.textContent = entry.title;
+      date.textContent = entry.completed_at;
+      description.textContent = entry.description;
+      description.hidden = !entry.description;
+    } catch {
+      if (dialog.dataset.entryId === String(id)) date.textContent = 'Could not load this completion.';
+    }
+  }
+
+  habitCompletionCancel.addEventListener('click', () => habitCompletionDialog.close());
+  habitCompletionDialog.addEventListener('cancel', event => {
+    if (habitCompletionSave.disabled) event.preventDefault();
+  });
+  habitCompletionForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!habitConfirmation || habitCompletionSave.disabled) return;
+    const {task_id: taskId, request_id: requestId} = habitConfirmation;
+    habitCompletionSave.disabled = habitCompletionCancel.disabled = true;
+    habitCompletionError.hidden = true;
+    try {
+      const response = await fetch(`/task/${taskId}/habit-completion`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          request_id: requestId,
+          completed_at: habitCompletionForm.elements.completed_at.value,
+          description: habitCompletionForm.elements.description.value,
+        }),
+      });
+      const entry = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(entry.error || 'Could not record this completion. Try again.');
+
+      const history = document.querySelector(`.habit-history[data-habit-id="${taskId}"]`);
+      if (history && !history.querySelector(`[data-completion-id="${entry.id}"]`)) {
+        const item = document.createElement('li');
+        item.dataset.completionId = entry.id;
+        const title = document.createElement('strong');
+        title.textContent = entry.title;
+        item.append(title);
+        if (entry.description) {
+          const notes = document.createElement('p');
+          notes.textContent = entry.description;
+          item.append(notes);
+        }
+        const list = history.querySelector('ul');
+        list.prepend(item);
+        history.querySelector('.habit-history-count').textContent = '(' + list.children.length + ')';
+        history.hidden = false;
+      }
+      habitCompletionDialog.close();
+      const notice = document.getElementById('habit-completion-toast');
+      notice.textContent = 'Recorded ' + entry.title + '.';
+      notice.style.display = 'block';
+      clearTimeout(habitCompletionToastTimer);
+      habitCompletionToastTimer = setTimeout(() => { notice.style.display = 'none'; }, 4000);
+      if (currentView === 'kanban') await refreshKanban({preserveScroll: true});
+    } catch (error) {
+      habitCompletionError.textContent = error.message;
+      habitCompletionError.hidden = false;
+    } finally {
+      habitCompletionSave.disabled = habitCompletionCancel.disabled = false;
+    }
+  });
+
   // Task modal functions (need to be in global scope for dynamically loaded modal)
   async function quickComplete(taskId) {
     try {
       const response = await fetch(`/task/${taskId}/quick-complete`, { method: 'POST' });
       const data = await response.json();
-      if (data.success) {
+      if (data.habit_confirmation) {
+        showHabitCompletion(data.habit_confirmation);
+      } else if (data.success) {
         if (currentView === 'kanban') {
           closeModal();
           completeToast.setLastTaskId(data.task_id);
@@ -4692,8 +6080,11 @@ function getTaskSortRank(task) {
     const isGoal = document.querySelector('#create-task-form input[name="unknown_dependencies"]')?.checked;
     const isAwaiting = document.querySelector('#create-task-form input[name="awaiting"]')?.checked;
     const isEvent = document.getElementById('create-fixed-time-checkbox')?.checked;
+    const isRecurring = document.getElementById('create-task-form').elements.recurring.checked;
 
-    if (isGoal) {
+    if (isRecurring) {
+      status = 'Habit';
+    } else if (isGoal) {
       status = 'Goal';
     } else if (isAwaiting) {
       status = 'Awaiting';
@@ -4724,9 +6115,18 @@ function getTaskSortRank(task) {
   }
 
   // Reset create deps and dependents when modal opens
-  const originalOpenModal = openModal;
-  function openModal() {
+  function openModal(column) {
     currentEditTaskId = null;  // Ensure we're in "create" mode, not "edit" mode
+    const form = document.getElementById('create-task-form');
+    if (column) {
+      form.elements.unknown_dependencies.checked = column === 'Goal';
+      form.elements.recurring.checked = column === 'Habits';
+      form.elements.awaiting.checked = false;
+      form.elements.fixed_time.checked = false;
+    }
+    syncRecurrence(form);
+    updateScheduleDependentOptions('create');
+    loadTaskCategories(form);
     selectedCreateDeps.clear();
     selectedCreateDependents.clear();
     updateCreateDepsDisplay();
@@ -4736,6 +6136,8 @@ function getTaskSortRank(task) {
     document.getElementById('overlay').style.display = 'block';
     document.getElementById('modal').style.display = 'block';
   }
+
+  document.getElementById('create-task-form').elements.recurring.addEventListener('change', updateCreateTaskStatusAndGoals);
 
   // Intercept create-task form submission on kanban/DAG view to avoid page reload
   document.getElementById('create-task-form').addEventListener('submit', async function(event) {
@@ -4762,6 +6164,8 @@ function getTaskSortRank(task) {
         closeModal();
         if (currentView === 'flowchart') await refreshFlowchart();
         else await refreshKanban();
+      } else if (data.error) {
+        alert(data.error);
       }
     } catch (error) {
       console.error('Error creating task:', error);
@@ -4789,57 +6193,42 @@ function getTaskSortRank(task) {
         closeModal();
         if (currentView === 'flowchart') await refreshFlowchart();
         else await refreshKanban();
+      } else if (data.error) {
+        alert(data.error);
       }
     } catch (error) {
       console.error('Error updating task:', error);
     }
   });
 
-  function viewTaskOnGraph(taskId) {
-    // Close task modal
+  async function viewTaskOnGraph(taskId) {
     closeModal();
+    await showView('flowchart');
+    const node = flowchartNodes.find(n => n.id === taskId);
+    if (!node || !flowchartSvg || currentView !== 'flowchart') return;
 
-    // Switch to flowchart view
-    showView('flowchart');
+    const container = document.getElementById('flowchart-container');
+    const x = container.clientWidth / 2 - node.x;
+    const y = container.clientHeight / 2 - node.y;
+    flowchartSvg.transition()
+      .duration(500)
+      .call(flowchartZoom.transform, d3.zoomIdentity.translate(x, y));
 
-    // Wait for flowchart to load, then center on the task
-    const waitForFlowchart = setInterval(() => {
-      if (!flowchartNodes || flowchartNodes.length === 0) return;
-
-      clearInterval(waitForFlowchart);
-
-      // Find the node with this taskId
-      const node = flowchartNodes.find(n => n.id === taskId);
-      if (node && flowchartSvg && flowchartZoom) {
-        // Calculate transform to center on this node
-        const container = document.getElementById('flowchart-container');
-        const width = container.clientWidth;
-        const height = container.clientHeight;
-
-        const scale = 1;
-        const x = width / 2 - node.x * scale;
-        const y = height / 2 - node.y * scale;
-
-        flowchartSvg.transition()
-          .duration(500)
-          .call(flowchartZoom.transform, d3.zoomIdentity.translate(x, y).scale(scale));
-
-        // Highlight the node briefly
-        flowchartG.selectAll('g.node')
-          .filter(d => d.id === taskId)
-          .select('rect')
-          .attr('stroke', '#ff9800')
-          .attr('stroke-width', 4)
-          .transition()
-          .duration(2000)
-          .attr('stroke', d => d3.color(STATUS_COLORS[d.status] || '#999').darker(0.3).toString())
-          .attr('stroke-width', 2);
-      }
-    }, 50);
+    flowchartG.selectAll('g.node')
+      .filter(d => d.id === taskId)
+      .select('rect')
+      .attr('stroke', '#ff9800')
+      .attr('stroke-width', 3)
+      .transition()
+      .duration(2000)
+      .attr('stroke', d => d3.color(STATUS_COLORS[d.status] || '#999').darker(0.3).toString())
+      .attr('stroke-width', NODE_STROKE_WIDTH);
   }
 
 
 </script>
+<script src="{{ url_for('static', filename='task_categories.js', v='pastel-categories') }}"></script>
+<script src="{{ url_for('static', filename='chat.js', v='habit-completion') }}"></script>
 
 </body>
 </html>

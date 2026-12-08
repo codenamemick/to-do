@@ -1,0 +1,229 @@
+.wiki-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+  padding: 8px;
+}
+
+.wiki-view [hidden], .wiki-view[hidden] {
+  display: none;
+}
+
+.wiki-header, .wiki-actions, .wiki-folder-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wiki-header {
+  justify-content: space-between;
+}
+
+.wiki-header h2, .wiki-attachment h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.wiki-actions .btn, .wiki-folder-form .btn {
+  padding: 7px 11px;
+  text-decoration: none;
+}
+
+.wiki-panes {
+  display: grid;
+  grid-template-columns: minmax(140px, 240px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+}
+
+.wiki-browser {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+  background: #f7f9fc;
+  border-right: 1px solid #e0e6ee;
+}
+
+.wiki-breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid #e0e6ee;
+  overflow-wrap: anywhere;
+}
+
+.wiki-breadcrumbs .btn, .wiki-files .btn {
+  padding: 6px 8px;
+  color: #225078;
+  background: transparent;
+}
+
+.wiki-files {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+
+.wiki-files li {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+
+.wiki-files .wiki-entry-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.wiki-files small {
+  color: #576474;
+}
+
+.wiki-files li:hover, .wiki-breadcrumbs .btn:hover, .wiki-files .is-current {
+  background: #e4effc;
+}
+
+.wiki-files .wiki-entry-options {
+  flex: 0 0 25px;
+  margin-right: 3px;
+  padding: 4px 0;
+  color: #435266;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.wiki-files .wiki-entry-options:hover, .wiki-entry-options[aria-expanded="true"] {
+  background: #cdddf1;
+}
+
+.wiki-entry-menu {
+  position: fixed;
+  z-index: 950;
+  padding: 4px;
+  border: 1px solid #dce5ef;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(26, 43, 61, 0.12);
+}
+
+.wiki-entry-menu .btn {
+  padding: 7px 10px;
+  color: #a02f2b;
+  background: transparent;
+}
+
+.wiki-entry-menu .btn:hover {
+  background: #fceeed;
+}
+
+.wiki-delete-dialog {
+  box-sizing: border-box;
+  width: min(380px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid #dce5ef;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+}
+
+.wiki-delete-dialog::backdrop {
+  background: rgba(20, 35, 55, 0.35);
+}
+
+.wiki-delete-dialog h3 {
+  margin: 0;
+}
+
+.wiki-delete-dialog p {
+  overflow-wrap: anywhere;
+}
+
+.wiki-delete-dialog .wiki-actions {
+  justify-content: flex-end;
+}
+
+.wiki-document {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 10px;
+  padding: 14px;
+}
+
+.wiki-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
+}
+
+.wiki-file-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.wiki-view input[type="text"], .wiki-editor textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #ccd7e4;
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+}
+
+.wiki-editor input[readonly] {
+  background: #f7f9fc;
+}
+
+.wiki-editor textarea {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.wiki-empty, .wiki-status {
+  margin: 0;
+  color: #576474;
+}
+
+.wiki-status {
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 850px) {
+  .wiki-panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(75px, 24%) minmax(0, 1fr);
+  }
+
+  .wiki-browser {
+    border-right: 0;
+    border-bottom: 1px solid #e0e6ee;
+  }
+
+  .wiki-document {
+    padding: 8px;
+  }
+}

@@ -56,6 +56,20 @@ python app.py
 
 The SQLite database (`instance/project.db`) is created automatically on first run.
 
+## Chat dictation
+
+The mic button records up to 60 seconds and puts the English transcript into the chat draft for review. Whisper runs on the app server. Audio is discarded after transcription.
+
+On macOS, install the transcription tools and download the model from the project directory:
+
+```bash
+brew install whisper.cpp ffmpeg
+mkdir -p instance
+curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin -o instance/ggml-base.en.bin
+```
+
+Set `WHISPER_MODEL` to use a model stored elsewhere. The browser can use the microphone on localhost or over HTTPS. For mobile access, serve the app over HTTPS and install the transcription tools and model on its server.
+
 ## Project Structure
 
 ```

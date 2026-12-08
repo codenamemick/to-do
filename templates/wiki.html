@@ -1,0 +1,61 @@
+<section id="wiki-view" class="wiki-view" aria-labelledby="wiki-title" hidden>
+  <header class="wiki-header">
+    <h2 id="wiki-title">Wiki</h2>
+    <div class="wiki-actions">
+      <button id="wiki-new-note" type="button" class="btn btn-primary">New note</button>
+      <button id="wiki-new-folder" type="button" class="btn btn-secondary">New folder</button>
+      <button id="wiki-upload" type="button" class="btn btn-secondary">Upload</button>
+      <input id="wiki-upload-input" type="file" hidden>
+    </div>
+  </header>
+  <form id="wiki-folder-form" class="wiki-folder-form" hidden>
+    <label for="wiki-folder-name">Folder name</label>
+    <input id="wiki-folder-name" type="text" required autocomplete="off">
+    <button class="btn btn-primary">Create folder</button>
+    <button id="wiki-cancel-folder" class="btn btn-secondary" type="button">Cancel</button>
+  </form>
+  <div class="wiki-panes">
+    <div class="wiki-browser">
+      <nav id="wiki-breadcrumbs" class="wiki-breadcrumbs" aria-label="Wiki folders"></nav>
+      <ul id="wiki-files" class="wiki-files" aria-label="Files and folders"></ul>
+      <p id="wiki-empty" class="wiki-empty" hidden>This folder is empty.</p>
+    </div>
+    <div class="wiki-document">
+      <p id="wiki-placeholder" class="wiki-empty">Open a file or create a note.</p>
+      <form id="wiki-editor" class="wiki-editor" hidden>
+        <div class="wiki-file-heading">
+          <label for="wiki-file-path">File path</label>
+          <input id="wiki-file-path" type="text" required autocomplete="off" placeholder="Example.md">
+        </div>
+        <textarea id="wiki-content" aria-label="File contents" spellcheck="true" placeholder="Write your note…"></textarea>
+        <div class="wiki-actions">
+          <button id="wiki-save" type="submit" class="btn btn-primary">Save file</button>
+          <button id="wiki-reload" type="button" class="btn btn-secondary" hidden>Reopen saved file</button>
+        </div>
+      </form>
+      <div id="wiki-attachment" class="wiki-attachment" hidden>
+        <h3 id="wiki-attachment-name"></h3>
+        <p>Download this file to open it.</p>
+      </div>
+      <div id="wiki-file-actions" class="wiki-actions" hidden>
+        <a id="wiki-download" class="btn btn-secondary" download>Download</a>
+        <button id="wiki-ask" type="button" class="btn btn-secondary">Ask Qwen</button>
+      </div>
+    </div>
+  </div>
+  <p id="wiki-status" role="status" class="wiki-status"></p>
+  <div id="wiki-entry-menu" class="wiki-entry-menu" hidden>
+    <button id="wiki-delete-entry" type="button" class="btn">Delete</button>
+  </div>
+  <dialog id="wiki-delete-dialog" class="wiki-delete-dialog" aria-labelledby="wiki-delete-title"
+          aria-describedby="wiki-delete-warning">
+    <form method="dialog">
+      <h3 id="wiki-delete-title">Delete this folder?</h3>
+      <p id="wiki-delete-warning"></p>
+      <div class="wiki-actions">
+        <button class="btn btn-secondary" value="cancel" autofocus>Cancel</button>
+        <button class="btn btn-danger" value="delete">Delete folder</button>
+      </div>
+    </form>
+  </dialog>
+</section>
