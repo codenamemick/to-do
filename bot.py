@@ -193,7 +193,7 @@ def make_bot_blueprint(add_habit_entry, generate_ai_reply, generate_recurrences)
 
         # Not a habit report: let the main assistant answer it as it would in the web app.
         messages = [*history, {"role": "user", "content": text}]
-        response = generate_ai_reply(messages, False, {})
+        response = generate_ai_reply(messages, False, {"full_access": True})
         if isinstance(response, tuple):
             response, status = response
             return jsonify(error=response.get_json().get("error", "The assistant couldn’t answer.")), status

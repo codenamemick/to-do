@@ -50,6 +50,8 @@ def load_config():
 
 def plain_text(text):
     """Telegram shows Markdown symbols literally in plain messages, so tidy the assistant's formatting."""
+    text = re.sub(r"\[([^\]]+)\]\((?:task|goal):\s*\d+\)", r"\1", text, flags=re.I)  # [Title](task:12) -> Title
+    text = re.sub(r"\s*[\[(](?:task|goal):\s*\d+[\])]", "", text, flags=re.I)  # stray [Goal:519] citations
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
     text = re.sub(r"^\s*[*-]\s+", "• ", text, flags=re.M)
     return re.sub(r"^#+\s*", "", text, flags=re.M)
