@@ -8,6 +8,7 @@ from chat_history import make_chat_history
 from coach import (NOTE_TOOLS, coach_snapshot, coaching_enabled, initialize_coach_playbook,
                    is_coaching_note, load_playbook)
 from qwen_preferences import initialize_qwen_preferences, load_qwen_preferences
+from bot import make_bot_blueprint
 from habits import habit_warning, make_habits_blueprint
 from transcription import transcription
 from models import (db, CATEGORY_PALETTE, Category, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache,
@@ -31,6 +32,8 @@ import re
 
 app = Flask(__name__)
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///project.db"
+# Not 5000: macOS AirPlay Receiver listens there and answers with 403 when the app is stopped.
+PORT = 5050
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db.init_app(app)
@@ -1113,8 +1116,6 @@ def record_habit_completion(task_id):
             return jsonify(error="This confirmation was used for a different habit."), 409
         return jsonify(id=existing.id, title=existing.title, description=existing.description, outcome=existing.outcome)
     task = Task.query.filter_by(id=task_id, deleted=False).first_or_404()
-    if not task.recurring or task.is_complete:
-        return jsonify(error="This task is no longer an active habit."), 409
     completed_at = datetime.now()
     if "day" in data:
         try:
@@ -1134,18 +1135,30 @@ def record_habit_completion(task_id):
                 raise ValueError
         except ValueError:
             return jsonify(error="Select a valid date and time."), 400
-    if habit_entries_on(task.id, completed_at.date()).first() is not None:
-        return jsonify(error="This habit already has an entry for that day. Clear it in the Habits grid to change it."), 409
     try:
-        if outcome == "completed":
-            check_completion_dependencies(task)
+        completion = add_habit_entry(task, request_id, completed_at, outcome, description)
     except TaskActionError as error:
         return jsonify(error=str(error), incomplete=error.incomplete), error.status
+    db.session.commit()
+    return jsonify(id=completion.id, title=completion.title, description=completion.description, outcome=completion.outcome)
+
+
+def add_habit_entry(task, request_id, completed_at, outcome, description=""):
+    """Add one pass or fail entry for a habit. The caller holds the write lock and commits."""
+    if not task.recurring or task.is_complete:
+        raise TaskActionError("This task is no longer an active habit.", status=409)
+    if habit_entries_on(task.id, completed_at.date()).first() is not None:
+        raise TaskActionError("This habit already has an entry for that day. Clear it in the Habits grid to change it.",
+                              status=409)
+    if outcome == "completed":
+        check_completion_dependencies(task)
     completion = HabitCompletion(task_id=task.id, request_id=request_id, habit_title=task.title,
                                  completed_at=completed_at, description=description.strip(), outcome=outcome)
     db.session.add(completion)
-    db.session.commit()
-    return jsonify(id=completion.id, title=completion.title, description=completion.description, outcome=completion.outcome)
+    return completion
+
+
+app.register_blueprint(make_bot_blueprint(add_habit_entry, generate_ai_reply, generate_recurring_events))
 
 
 @app.delete("/task/<int:task_id>/habit-completion/<uuid:request_id>")
@@ -1455,4 +1468,4 @@ if __name__ == "__main__":
         initialize_database()
         initialize_qwen_preferences()
         initialize_coach_playbook()
-    app.run(debug=True)
+    app.run(port=PORT, debug=True)

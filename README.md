@@ -52,7 +52,7 @@ pip install flask flask-sqlalchemy
 python app.py
 ```
 
-**5. Open your browser to `http://localhost:5000`**
+**5. Open your browser to `http://localhost:5050`**
 
 The SQLite database (`instance/project.db`) is created automatically on first run.
 
@@ -69,6 +69,45 @@ curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.
 ```
 
 Set `WHISPER_MODEL` to use a model stored elsewhere. The browser can use the microphone on localhost or over HTTPS. For mobile access, serve the app over HTTPS and install the transcription tools and model on its server.
+
+## Telegram bot
+
+Message the app from your phone to log habits in plain language, for example “just had a cold shower” or
+“vaped yesterday”. Qwen matches the message to your active habits and records a pass or fail for the right day.
+Messages that aren’t habit reports go to the app’s assistant. Send “undo” to remove the last entries it logged.
+
+The bot polls Telegram, so the app doesn’t need a public URL. It only answers the Telegram users you allow.
+
+1. In Telegram, message @BotFather, send `/newbot`, and copy the token it gives you.
+2. Create `instance/telegram.json` (the `instance/` folder is not committed):
+   ```json
+   {"token": "123456:ABC...", "allowed_user_ids": []}
+   ```
+3. With the app running, start the bot in a second terminal: `venv/bin/python telegram_bot.py`
+4. Message your bot. While no users are allowed, it replies with your Telegram user ID. Add that number to
+   `allowed_user_ids`, then restart the bot.
+
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS` (comma-separated) and `TODO_APP_URL` override the file.
+The bot only works while the app, Ollama and the bot are all running.
+
+### Running the app and bot
+
+The bot needs the app and Ollama running. Use two terminals:
+
+```bash
+# Terminal 1: the app, at http://localhost:5050
+cd ~/to-do && venv/bin/python app.py
+
+# Terminal 2: the Telegram bot
+cd ~/to-do && venv/bin/python telegram_bot.py
+```
+
+Ollama runs in the background once installed. Check it with `ollama list`, which should show `qwen3.5:9b`.
+Stop either process with Ctrl+C. Run only one copy of the bot: a second copy makes Telegram return
+“409 Conflict”.
+
+If you use Python from python.org and the bot fails with `CERTIFICATE_VERIFY_FAILED`, run
+`"/Applications/Python 3.14/Install Certificates.command"` once.
 
 ## Project Structure
 

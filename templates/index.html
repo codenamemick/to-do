@@ -4,7 +4,7 @@
 <head>
   <title>PM Tool</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='wiki.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='wiki.css', v='white-and-blue') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='habits.css', v='single-tracker') }}">
 
   <!-- Google Fonts - Inter -->
@@ -2026,8 +2026,8 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='white-and-blue') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='white-and-blue') }}">
 </head>
 
 <body>
@@ -2680,6 +2680,11 @@
   ));
   const NODE_STROKE_WIDTH = 1;
 
+  function dagNodeStroke(node) {
+    const stroke = _cs.getPropertyValue('--dag-' + node.status.toLowerCase() + '-stroke').trim();
+    return stroke || d3.color(STATUS_COLORS[node.status] || '#999').darker(0.3).toString();
+  }
+
   const taskFilters = (() => {
     const bar = document.getElementById('task-filter-bar');
     const goals = document.getElementById('goal-filter');
@@ -3016,10 +3021,7 @@
           .attr('stroke-width', 2);
         // Reset node styles
         flowchartG.selectAll('g.node rect')
-          .attr('stroke', d => {
-            const color = STATUS_COLORS[d.status] || '#999';
-            return d3.color(color).darker(0.3).toString();
-          })
+          .attr('stroke', dagNodeStroke)
           .attr('stroke-width', NODE_STROKE_WIDTH);
       })
       .on('mousedown', (event) => {
@@ -3316,11 +3318,7 @@
       .attr('rx', 8)
       .attr('ry', 8)
       .attr('fill', d => STATUS_SURFACES[d.status] || '#f1f5f9')
-      .attr('stroke', d => {
-        // Slightly darker border
-        const color = STATUS_COLORS[d.status] || '#999';
-        return d3.color(color).darker(0.3).toString();
-      })
+      .attr('stroke', dagNodeStroke)
       .attr('stroke-width', NODE_STROKE_WIDTH);
 
     nodeGroups.append('foreignObject')
@@ -3344,9 +3342,7 @@
   function applySelectionStyling() {
     flowchartG.selectAll('g.node rect')
       .attr('stroke', d => {
-        if (selectedNodeIds.has(d.id)) return '#fff';
-        const color = STATUS_COLORS[d.status] || '#999';
-        return d3.color(color).darker(0.3).toString();
+        return selectedNodeIds.has(d.id) ? '#fff' : dagNodeStroke(d);
       })
       .attr('stroke-width', d => selectedNodeIds.has(d.id) ? 2 : NODE_STROKE_WIDTH)
       .attr('stroke-dasharray', d => selectedNodeIds.has(d.id) ? '6,3' : 'none');
@@ -3479,10 +3475,7 @@
         .attr('stroke-width', 2);
       // Reset node highlight
       flowchartG.selectAll('g.node rect')
-        .attr('stroke', d => {
-          const color = STATUS_COLORS[d.status] || '#999';
-          return d3.color(color).darker(0.3).toString();
-        })
+        .attr('stroke', dagNodeStroke)
         .attr('stroke-width', NODE_STROKE_WIDTH);
       highlightedNodeId = null;
       return;
@@ -3492,10 +3485,7 @@
 
     // Reset all nodes first
     flowchartG.selectAll('g.node rect')
-      .attr('stroke', d => {
-        const color = STATUS_COLORS[d.status] || '#999';
-        return d3.color(color).darker(0.3).toString();
-      })
+      .attr('stroke', dagNodeStroke)
       .attr('stroke-width', NODE_STROKE_WIDTH);
 
     // Highlight the selected node with blue border
@@ -5069,7 +5059,7 @@ function getTaskSortRank(task) {
       .attr('stroke-width', 3)
       .transition()
       .duration(2000)
-      .attr('stroke', d => d3.color(STATUS_COLORS[d.status] || '#999').darker(0.3).toString())
+      .attr('stroke', dagNodeStroke)
       .attr('stroke-width', NODE_STROKE_WIDTH);
   }
 

@@ -3,14 +3,14 @@
   width: min(976px, calc(100vw - 48px));
   max-width: none;
   padding: 0;
-  background: #fefeff;
+  background: var(--blueprint-surface);
   border: 1px solid var(--blueprint-border);
   border-radius: 14px;
   box-shadow: 0 24px 70px #14294f43, 0 3px 9px #172d632c;
 }
 
 #task-modal :focus-visible {
-  outline: 2px solid #547cdb;
+  outline: 2px solid var(--blueprint-focus);
   outline-offset: 2px;
 }
 
@@ -56,7 +56,7 @@
 }
 
 .task-modal-symbol {
-  background: #e8efff;
+  background: var(--blueprint-highlight);
   color: var(--blueprint-blue);
 }
 
@@ -97,7 +97,7 @@
   min-width: 0;
   border-color: var(--blueprint-control);
   border-radius: 6px;
-  background: #fbfcff;
+  background: var(--blueprint-surface);
   color: var(--blueprint-text);
 }
 
@@ -126,7 +126,7 @@
   border: 0;
   padding: 3px;
   background: transparent;
-  color: #224cad;
+  color: var(--blueprint-blue);
   font-size: 12px;
   font-weight: 650;
   cursor: pointer;
@@ -198,7 +198,7 @@
 }
 
 .category-picker-compact :is(input:checked, input:focus-visible) + .category-chip {
-  border-color: #6f8dbf;
+  border-color: var(--dag-free-stroke);
 }
 
 .category-picker-compact input:checked + .category-chip {
@@ -221,7 +221,7 @@
   margin-top: 2px;
   padding: 4px 7px;
   min-height: 27px;
-  border: 1px dashed #9fb3d9;
+  border: 1px dashed var(--blueprint-control);
   border-radius: 5px;
   background: #fff;
   color: var(--blueprint-muted);
@@ -255,7 +255,7 @@
   overflow: hidden;
   border: 1px solid var(--blueprint-border);
   border-radius: 6px;
-  background: #fafcff;
+  background: var(--blueprint-surface);
 }
 
 .task-relationship-header {
@@ -263,8 +263,8 @@
   align-items: center;
   gap: 5px;
   padding: 6px 8px;
-  background: #edf3fd;
-  color: #315489;
+  background: var(--blueprint-header);
+  color: var(--blueprint-badge-text);
 }
 
 .task-relationship-header h4 {
@@ -280,7 +280,7 @@
 .task-relationship-count {
   padding: 2px 4px;
   border-radius: 4px;
-  background: #dce7fa;
+  background: var(--blueprint-highlight);
   font: 11px Menlo, monospace;
 }
 
@@ -310,7 +310,7 @@
 }
 
 .task-relationship-list button:hover {
-  background: #e8efff;
+  background: var(--blueprint-highlight);
 }
 
 #task-modal .task-relationship-list button:focus-visible {
@@ -326,7 +326,7 @@
 
 .task-modal-sidebar {
   padding: 19px 17px 22px;
-  background: #f2f6ff;
+  background: var(--blueprint-column);
   border-left: 1px solid var(--blueprint-border);
 }
 
@@ -356,15 +356,15 @@
   font-size: 12px;
   text-align: left;
   overflow-wrap: anywhere;
-  background: #e0eaff;
-  color: #24458a;
-  border: 1px solid #cfddf9;
+  background: var(--blueprint-header);
+  color: var(--blueprint-blue);
+  border: 1px solid var(--blueprint-border);
   border-radius: 5px;
   cursor: pointer;
 }
 
 .task-modal-goal:hover {
-  background: #dce7ff;
+  background: var(--blueprint-highlight);
 }
 
 .task-modal-due .label-due-soon {
@@ -404,7 +404,7 @@
 
 .task-modal-footer {
   padding: 12px 22px;
-  background: #fefeff;
+  background: var(--blueprint-surface);
   border-top: 1px solid var(--blueprint-border);
 }
 
@@ -510,7 +510,7 @@
 }
 
 .category-context-menu button:hover:not(:disabled) {
-  background: #edf3fd;
+  background: var(--blueprint-header);
 }
 
 .category-context-menu button:disabled {

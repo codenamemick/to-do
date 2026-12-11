@@ -1,15 +1,21 @@
 :root {
-  --blueprint-canvas: #f0f5ff;
-  --blueprint-surface: #f9fbff;
-  --blueprint-column: #e8effa;
-  --blueprint-header: #dce7f9;
-  --blueprint-border: #cbd8ed;
-  --blueprint-control: #c4d2eb;
-  --blueprint-text: #16264a;
-  --blueprint-muted: #435574;
-  --blueprint-blue: #2452d7;
-  --dag-free-surface: #f9fbff;
-  --dag-goal-surface: #dce7ff;
+  --blueprint-canvas: #fff;
+  --blueprint-surface: #fff;
+  --blueprint-column: #fafcff;
+  --blueprint-header: #edf4ff;
+  --blueprint-border: #d6e3f4;
+  --blueprint-control: #bfd1ea;
+  --blueprint-text: #172c4c;
+  --blueprint-muted: #445d7d;
+  --blueprint-blue: #193f78;
+  --blueprint-blue-hover: #163766;
+  --blueprint-highlight: #e8f1ff;
+  --blueprint-focus: #245bb7;
+  --blueprint-badge-text: #37567f;
+  --dag-free-surface: var(--blueprint-surface);
+  --dag-goal-surface: #e6efff;
+  --dag-free-stroke: #9dbbe3;
+  --dag-goal-stroke: #5d8ad9;
 }
 
 :is(.app-header, .view-navigation, .task-views, .ai-sidebar, .modal) {
@@ -67,7 +73,7 @@
 }
 
 #main-add-button:hover {
-  background: #1d46bf;
+  background: var(--blueprint-blue-hover);
 }
 
 #ai-toggle {
@@ -77,12 +83,12 @@
 }
 
 :is(#navigation-toggle:hover, #ai-toggle:hover, #ai-toggle[aria-expanded="true"]) {
-  background: #e7efff;
+  background: var(--blueprint-highlight);
 }
 
 .view-navigation {
   padding: 16px 10px;
-  background: #e8effc;
+  background: var(--blueprint-surface);
   border-color: var(--blueprint-border);
 }
 
@@ -100,12 +106,12 @@
 }
 
 .view-navigation :is(.btn:hover, [aria-current="page"]) {
-  background: #dce7ff;
-  color: #20428e;
+  background: var(--blueprint-highlight);
+  color: var(--blueprint-blue);
 }
 
 .view-navigation [aria-current="page"] {
-  box-shadow: inset 3px 0 #547cdb;
+  box-shadow: inset 3px 0 var(--blueprint-focus);
   font-weight: 650;
 }
 
@@ -167,19 +173,19 @@ select.task-filter[hidden] {
 :is(select.task-filter, #edge-filter) {
   appearance: none;
   padding-right: 27px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23435574' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23445d7d' stroke-linecap='round'/%3E%3C/svg%3E");
   background-position: right 10px center;
   background-repeat: no-repeat;
   background-size: 8px 5px;
 }
 
 :is(.task-filter summary:hover, .task-filter[open] summary, select.task-filter:hover, #edge-filter:hover) {
-  background-color: #e6eeff;
+  background-color: var(--blueprint-highlight);
   color: var(--blueprint-text);
 }
 
 :is(.app-header, .view-navigation, .task-views, .ai-sidebar, .modal) :focus-visible {
-  outline: 2px solid #547cdb;
+  outline: 2px solid var(--blueprint-focus);
   outline-offset: 2px;
 }
 
@@ -228,12 +234,12 @@ select.task-filter[hidden] {
 
 .kanban-column-add:hover,
 .kanban-column.drag-over .kanban-column-body {
-  background: #dce7ff;
+  background: var(--blueprint-highlight);
 }
 
 .kanban-column-body {
   padding: 8px;
-  scrollbar-color: #9fb2d5 transparent;
+  scrollbar-color: #a2b8d9 transparent;
   scrollbar-width: thin;
 }
 
@@ -244,7 +250,7 @@ select.task-filter[hidden] {
   box-sizing: border-box;
   padding: 8px 9px;
   gap: 4px;
-  background: #fdfdff;
+  background: var(--blueprint-surface);
   border-color: var(--blueprint-border);
   border-radius: 5px;
   box-shadow: none;
@@ -252,7 +258,7 @@ select.task-filter[hidden] {
 }
 
 .kanban-column li:hover {
-  border-color: #8fa8cb;
+  border-color: var(--dag-free-stroke);
 }
 
 .kanban-column li .task-title {
@@ -276,16 +282,16 @@ select.task-filter[hidden] {
 .complete-btn {
   width: 15px;
   height: 15px;
-  border: 1px solid #8194b6;
+  border: 1px solid var(--dag-free-stroke);
 }
 
 .complete-btn:hover {
-  background: #dce7ff;
+  background: var(--blueprint-highlight);
 }
 
 .kanban-card-labels .task-label {
-  background: #e7eef9;
-  color: #3d5071;
+  background: var(--blueprint-header);
+  color: var(--blueprint-badge-text);
 }
 
 .kanban-card-labels .label-due-soon {
@@ -329,7 +335,7 @@ select.task-filter[hidden] {
 }
 
 .btn-primary:hover {
-  background: #1d46bf;
+  background: var(--blueprint-blue-hover);
 }
 
 :is(.task-views, .ai-sidebar, .modal) .btn-secondary {
@@ -340,7 +346,7 @@ select.task-filter[hidden] {
 }
 
 :is(.task-views, .ai-sidebar, .modal) .btn-secondary:hover {
-  background: #e6eeff;
+  background: var(--blueprint-highlight);
 }
 
 .task-filter-panel {
@@ -349,14 +355,14 @@ select.task-filter[hidden] {
 }
 
 :is(.dag-card-content, .kanban-column) .kanban-card-labels .relationship-count {
-  background: #e7eef9;
-  color: #3d5071;
+  background: var(--blueprint-header);
+  color: var(--blueprint-badge-text);
 }
 
 #flowchart-container {
   border-color: var(--blueprint-border);
   background-color: var(--blueprint-canvas);
-  background-image: radial-gradient(circle, #d1ddef 0.7px, transparent 1px);
+  background-image: radial-gradient(circle, #d5e2f4 0.7px, transparent 1px);
 }
 
 #habits-grid {
@@ -382,11 +388,11 @@ select.task-filter[hidden] {
 }
 
 .habits-grid-table .habits-planned-cell {
-  background: #edf2fc;
+  background: var(--blueprint-column);
 }
 
 .habits-grid-table .habits-today-cell {
-  background: #dce7ff;
+  background: var(--blueprint-highlight);
 }
 
 #calendar {
@@ -402,11 +408,11 @@ select.task-filter[hidden] {
 }
 
 #calendar .fc-daygrid-day:hover {
-  background: #e8effc;
+  background: var(--blueprint-highlight);
 }
 
 #calendar .fc-daygrid-day.fc-day-today {
-  background: #dce7ff;
+  background: var(--blueprint-highlight);
 }
 
 #calendar .fc-button-primary {
@@ -416,8 +422,8 @@ select.task-filter[hidden] {
 }
 
 #calendar .fc-button-primary:is(:hover, .fc-button-active) {
-  border-color: #547cdb;
-  background: #dce7ff;
+  border-color: var(--blueprint-focus);
+  background: var(--blueprint-highlight);
   color: var(--blueprint-text);
 }
 
@@ -433,13 +439,13 @@ select.task-filter[hidden] {
 
 .wiki-browser {
   border-color: var(--blueprint-border);
-  background: var(--blueprint-column);
+  background: var(--blueprint-surface);
 }
 
 .wiki-view input[type="text"], .wiki-editor textarea {
   border-color: var(--blueprint-control);
   border-radius: 5px;
-  background: #fdfdff;
+  background: var(--blueprint-surface);
 }
 
 .ai-sidebar, .ai-sidebar-header, .ai-composer {
@@ -449,4 +455,16 @@ select.task-filter[hidden] {
 
 .ai-conversation {
   background: var(--blueprint-canvas);
+}
+
+.ai-message-user,
+.ai-references .btn {
+  background: var(--blueprint-header);
+  color: var(--blueprint-blue);
+}
+
+.ai-message-assistant {
+  border-color: var(--blueprint-border);
+  background: var(--blueprint-surface);
+  color: var(--blueprint-text);
 }

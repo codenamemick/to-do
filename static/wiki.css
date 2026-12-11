@@ -50,7 +50,7 @@
   padding: 8px;
   overflow: auto;
   background: #f7f9fc;
-  border-right: 1px solid #e0e6ee;
+  border-right: 1px solid var(--blueprint-border);
 }
 
 .wiki-breadcrumbs {
@@ -59,13 +59,13 @@
   gap: 2px;
   align-items: center;
   padding: 4px 0;
-  border-bottom: 1px solid #e0e6ee;
+  border-bottom: 1px solid var(--blueprint-border);
   overflow-wrap: anywhere;
 }
 
 .wiki-breadcrumbs .btn, .wiki-files .btn {
   padding: 6px 8px;
-  color: #225078;
+  color: var(--blueprint-blue);
   background: transparent;
 }
 
@@ -97,7 +97,7 @@
 }
 
 .wiki-files li:hover, .wiki-breadcrumbs .btn:hover, .wiki-files .is-current {
-  background: #e4effc;
+  background: var(--blueprint-highlight);
 }
 
 .wiki-files .wiki-entry-options {
@@ -110,7 +110,7 @@
 }
 
 .wiki-files .wiki-entry-options:hover, .wiki-entry-options[aria-expanded="true"] {
-  background: #cdddf1;
+  background: var(--blueprint-header);
 }
 
 .wiki-entry-menu {
@@ -220,7 +220,7 @@
 
   .wiki-browser {
     border-right: 0;
-    border-bottom: 1px solid #e0e6ee;
+    border-bottom: 1px solid var(--blueprint-border);
   }
 
   .wiki-document {
