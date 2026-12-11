@@ -1732,6 +1732,17 @@
       font-size: 16px;
     }
 
+    .ai-sidebar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 8px;
+    }
+
+    #ai-coach {
+      white-space: nowrap;
+    }
+
     .ai-sidebar-header p, .ai-status {
       margin: 4px 0 0;
       font-size: 12px;
@@ -2243,7 +2254,10 @@
             <h2 id="ai-heading">AI assistant</h2>
             <p>Qwen3.5 9B · Local</p>
           </div>
-          <button id="ai-close" type="button" class="btn btn-secondary" aria-label="Close AI sidebar">×</button>
+          <div class="ai-sidebar-actions">
+            <button id="ai-coach" type="button" class="btn btn-secondary" title="Start a new accountability check-in">Coach check-in</button>
+            <button id="ai-close" type="button" class="btn btn-secondary" aria-label="Close AI sidebar">×</button>
+          </div>
         </div>
         <div id="ai-conversation" class="ai-conversation">
           <div id="ai-messages" role="log" aria-label="Conversation"></div>
@@ -6265,8 +6279,8 @@ function getTaskSortRank(task) {
 
 </script>
 <script src="{{ url_for('static', filename='task_categories.js', v='pastel-categories') }}"></script>
-<script src="{{ url_for('static', filename='habits.js', v='single-habit-entry') }}"></script>
-<script src="{{ url_for('static', filename='chat.js', v='habits-grid') }}"></script>
+<script src="{{ url_for('static', filename='habits.js', v='habit-record-navigation') }}"></script>
+<script src="{{ url_for('static', filename='chat.js', v='accountability-coach') }}"></script>
 
 </body>
 </html>

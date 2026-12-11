@@ -45,9 +45,21 @@ const habitsUI = (() => {
     }
   }
 
-  function resetRange() {
+  function clearRange() {
     start.value = end.value = '';
-    show();
+    latest.textContent = mode.value === 'legacy' ? 'Latest' : 'Today';
+  }
+
+  function showLatest() {
+    clearRange();
+    return show();
+  }
+
+  function openToday() {
+    closeModal();
+    mode.value = 'current';
+    clearRange();
+    return showView('habits');
   }
 
   function shiftRange(direction) {
@@ -100,14 +112,11 @@ const habitsUI = (() => {
       changeOutcome(button);
     }
   });
-  mode.addEventListener('change', () => {
-    latest.textContent = mode.value === 'legacy' ? 'Latest' : 'Today';
-    resetRange();
-  });
+  mode.addEventListener('change', showLatest);
   start.addEventListener('change', show);
   end.addEventListener('change', show);
-  latest.addEventListener('click', resetRange);
+  latest.addEventListener('click', showLatest);
   document.getElementById('habits-previous').addEventListener('click', () => shiftRange(-1));
   document.getElementById('habits-next').addEventListener('click', () => shiftRange(1));
-  return {show};
+  return {show, openToday};
 })();

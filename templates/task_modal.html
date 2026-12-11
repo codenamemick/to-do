@@ -458,9 +458,9 @@
             <button
                 type="button"
                 class="btn btn-success"
-                onclick="quickComplete({{ task.id }})"
+                {% if task.recurring %}onclick="habitsUI.openToday()"{% else %}onclick="quickComplete({{ task.id }})"{% endif %}
                 {% if task.status == 'Complete' %}disabled{% endif %}>
-                {{ 'Log completion' if task.recurring else 'Complete' }}
+                {{ 'Record' if task.recurring else 'Complete' }}
             </button>
 
             <button

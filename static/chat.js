@@ -547,6 +547,12 @@
     activate(stateFor(crypto.randomUUID()), false);
     input.focus();
   });
+  byId('ai-coach').addEventListener('click', () => {
+    const state = stateFor(crypto.randomUUID());
+    state.draft = 'Coach check-in';
+    activate(state, false);
+    form.requestSubmit();
+  });
   intelligence.addEventListener('click', () => {
     const enabled = intelligence.getAttribute('aria-pressed') !== 'true';
     intelligence.setAttribute('aria-pressed', String(enabled));
