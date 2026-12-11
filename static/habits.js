@@ -1,3 +1,18 @@
+const habitWarning = document.getElementById('habit-warning');
+
+async function refreshHabitWarning() {
+  try {
+    const response = await fetch('/api/habit-warning');
+    if (response.ok) habitWarning.hidden = !(await response.json()).warning;
+  } catch {
+    // Keep the current state if the server can't be reached.
+  }
+}
+
+// Recheck as time passes, when the tab regains focus, and after the AI assistant may have logged a habit.
+setInterval(refreshHabitWarning, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshHabitWarning(); });
+
 const habitsUI = (() => {
   const view = document.getElementById('habits-view');
   const grid = document.getElementById('habits-grid');
@@ -89,6 +104,7 @@ const habitsUI = (() => {
         if (response.status === 409 && currentView === 'habits') await show();
         throw new Error((error.error || 'Could not save this habit entry.') + reason);
       }
+      refreshHabitWarning();
       if (currentView === 'habits') await show();
       else if (currentView === 'kanban') await refreshKanban({preserveScroll: true});
     } catch (error) {

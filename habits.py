@@ -10,6 +10,17 @@ from models import HabitCompletion, Task
 
 DEFAULT_DAYS = 14
 MAX_DAYS = 93
+WARNING_WINDOW = timedelta(hours=24)
+
+
+def habit_warning(now=None):
+    """True when active habits exist but none was marked pass or fail in the last 24 hours."""
+    now = now or datetime.now()
+    recent = HabitCompletion.query.filter(HabitCompletion.completed_at.between(now - WARNING_WINDOW, now)).first()
+    if recent is not None:
+        return False
+    habits = Task.query.filter(Task.deleted.is_(False), Task.recurring.is_(True))
+    return any(not task.is_complete for task in habits)
 
 
 def task_rows(start, end, generate_recurrences):
@@ -61,5 +72,9 @@ def make_habits_blueprint(generate_recurrences):
         rows = task_rows(start, end, generate_recurrences)
         dates = [start + timedelta(days=index) for index in range(days)]
         return render_template("habits_grid.html", rows=rows, dates=dates, start=start, end=end, today=today)
+
+    @blueprint.get("/api/habit-warning")
+    def habit_warning_status():
+        return jsonify(warning=habit_warning())
 
     return blueprint

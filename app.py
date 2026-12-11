@@ -8,7 +8,7 @@ from chat_history import make_chat_history
 from coach import (NOTE_TOOLS, coach_snapshot, coaching_enabled, initialize_coach_playbook,
                    is_coaching_note, load_playbook)
 from qwen_preferences import initialize_qwen_preferences, load_qwen_preferences
-from habits import make_habits_blueprint
+from habits import habit_warning, make_habits_blueprint
 from transcription import transcription
 from models import (db, CATEGORY_PALETTE, Category, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache,
                     task_category)
@@ -219,7 +219,7 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
 def home():
     tasks = Task.query.options(selectinload(Task.categories)).filter_by(deleted=False).all()
     ctx = build_kanban_context(tasks)
-    return render_template("index.html", **ctx, now=datetime.now())
+    return render_template("index.html", **ctx, now=datetime.now(), habit_warning=habit_warning())
 
 
 @app.get("/api/calendar-events")

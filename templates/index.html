@@ -1627,6 +1627,27 @@
       font-weight: 600;
     }
 
+    #habit-warning {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-right: 10px;
+      padding: 7px 12px;
+      border: 1px solid #f0c36d;
+      border-radius: 6px;
+      background: #fff6e0;
+      color: #8a5300;
+      font-weight: 600;
+    }
+
+    #habit-warning[hidden] {
+      display: none;
+    }
+
+    #habit-warning:hover {
+      background: #ffedc2;
+    }
+
     #ai-toggle {
       display: inline-flex;
       align-items: center;
@@ -2039,6 +2060,11 @@
         + Add Task
       </button>
     </div>
+    <button id="habit-warning" class="btn" type="button" {% if not habit_warning %}hidden{% endif %}
+            title="No habit has been marked pass or fail in the last 24 hours. Open Habits to record one."
+            onclick="habitsUI.openToday()">
+      {{ icon('warning', 18) }}<span>Log habits</span>
+    </button>
     <button id="ai-toggle" class="btn" type="button" aria-label="AI assistant" title="AI assistant" aria-controls="ai-sidebar" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -4232,6 +4258,7 @@
       });
       const entry = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(entry.error || 'Could not save this habit entry. Try again.');
+      refreshHabitWarning();
 
       const history = document.querySelector(`.habit-history[data-habit-id="${taskId}"]`);
       if (history && !history.querySelector(`[data-completion-id="${entry.id}"]`)) {
@@ -5049,7 +5076,7 @@ function getTaskSortRank(task) {
 
 </script>
 <script src="{{ url_for('static', filename='task_categories.js', v='category-menu') }}"></script>
-<script src="{{ url_for('static', filename='habits.js', v='single-tracker') }}"></script>
+<script src="{{ url_for('static', filename='habits.js', v='habit-warning') }}"></script>
 <script src="{{ url_for('static', filename='dag-layout.js', v='kanban-labels') }}"></script>
 <script src="{{ url_for('static', filename='chat.js', v='temporary-dag-layout') }}"></script>
 
