@@ -23,11 +23,14 @@ import time
 
 CONFIG_PATH = Path(__file__).parent / "instance" / "telegram.json"
 POLL_SECONDS = 50
+MAX_VOICE_SECONDS = 60  # The app's Whisper transcription stops at 60 seconds.
+MAX_VOICE_BYTES = 8 * 1024 * 1024
 UNDO_WORDS = {"undo", "/undo"}
 HELP = (
     "Tell me how your habits went, in your own words, and I’ll log them.\n\n"
     "Examples:\n• just had a cold shower\n• took creatine and hit 150g protein\n"
     "• vaped yesterday, sorry\n\n"
+    "Voice notes work too.\n\n"
     "Send “undo” to remove what I last logged. Anything else goes to the app’s assistant."
 )
 
@@ -52,17 +55,31 @@ def plain_text(text):
     return re.sub(r"^#+\s*", "", text, flags=re.M)
 
 
-def call(url, payload=None, *, method=None, timeout=30):
-    body = json.dumps(payload).encode() if payload is not None else None
-    request = Request(url, body, {"Content-Type": "application/json"} if body else {}, method=method)
-    with urlopen(request, timeout=timeout) as response:
+def call(url, payload=None, *, method=None, timeout=30, data=None, content_type=None):
+    body = json.dumps(payload).encode() if payload is not None else data
+    headers = {"Content-Type": content_type or "application/json"} if body else {}
+    with urlopen(Request(url, body, headers, method=method), timeout=timeout) as response:
         text = response.read()
         return json.loads(text) if text else None
+
+
+def download(url, limit, timeout=30):
+    with urlopen(url, timeout=timeout) as response:
+        audio = response.read(limit + 1)
+    if len(audio) > limit:
+        raise ValueError("too large")
+    return audio
+
+
+def command(text):
+    # Voice transcripts arrive as "Undo." or "Help!", so ignore case and end punctuation.
+    return text.casefold().strip(" .!?")
 
 
 class Bot:
     def __init__(self, token, allowed, app_url):
         self.api = f"https://api.telegram.org/bot{token}"
+        self.files = f"https://api.telegram.org/file/bot{token}"
         self.allowed = allowed
         self.app_url = app_url
         self.history = defaultdict(lambda: deque(maxlen=8))
@@ -104,6 +121,28 @@ class Bot:
                 return f"Couldn’t undo {entry['title']}: {self.app_error(error)}"
         return "Removed: " + ", ".join(undone)
 
+    def transcribe(self, chat_id, voice):
+        """Return the voice note's text, or None after telling the user what went wrong."""
+        if voice.get("file_size", 0) > MAX_VOICE_BYTES:
+            self.send(chat_id, "That voice note is too large. Try a shorter one.")
+            return None
+        self.typing(chat_id)
+        try:
+            path = call(f"{self.api}/getFile", {"file_id": voice["file_id"]})["result"]["file_path"]
+            audio = download(f"{self.files}/{path}", MAX_VOICE_BYTES)
+        except (HTTPError, URLError, TimeoutError, KeyError, ValueError):
+            self.send(chat_id, "I couldn’t download that voice note from Telegram. Try sending it again.")
+            return None
+        try:
+            # Telegram voice notes are Ogg Opus, which the app's transcription accepts.
+            text = call(f"{self.app_url}/api/ai/transcribe", data=audio, content_type="audio/ogg", timeout=90)["text"]
+        except (HTTPError, URLError, TimeoutError) as error:
+            self.send(chat_id, self.app_error(error))
+            return None
+        note = " (only the first 60 seconds)" if voice.get("duration", 0) > MAX_VOICE_SECONDS else ""
+        self.send(chat_id, f"🎙 Heard{note}: “{text}”")
+        return text
+
     def handle(self, update):
         message = update.get("message") or {}
         chat_id = message.get("chat", {}).get("id")
@@ -117,13 +156,18 @@ class Bot:
                 self.send(chat_id, f"Your Telegram user ID is {user_id}. Add it to the bot’s allowed users, "
                                    "then restart the bot.")
             return
+        voice = message.get("voice") or message.get("audio")
+        if not text and voice and (message.get("voice") or voice.get("mime_type") == "audio/ogg"):
+            text = self.transcribe(chat_id, voice)
+            if not text:
+                return
         if not text:
-            self.send(chat_id, "I can only read text messages for now.")
+            self.send(chat_id, "I can read text messages and voice notes.")
             return
-        if text.casefold() in {"/start", "/help", "help"}:
+        if command(text) in {"/start", "/help", "help"}:
             self.send(chat_id, HELP)
             return
-        if text.casefold() in UNDO_WORDS:
+        if command(text) in UNDO_WORDS:
             self.send(chat_id, self.undo(chat_id))
             return
 

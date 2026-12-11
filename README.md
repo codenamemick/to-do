@@ -76,6 +76,10 @@ Message the app from your phone to log habits in plain language, for example “
 “vaped yesterday”. Qwen matches the message to your active habits and records a pass or fail for the right day.
 Messages that aren’t habit reports go to the app’s assistant. Send “undo” to remove the last entries it logged.
 
+Voice notes work too. The bot transcribes them on the Mac with the same Whisper setup as chat dictation
+(see above), replies with what it heard, then handles the text as if you had typed it. Only the first 60
+seconds are transcribed.
+
 The bot polls Telegram, so the app doesn’t need a public URL. It only answers the Telegram users you allow.
 
 1. In Telegram, message @BotFather, send `/newbot`, and copy the token it gives you.
