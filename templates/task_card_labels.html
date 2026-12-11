@@ -1,3 +1,4 @@
+{% from 'icons.html' import icon %}
 {% from 'task_categories.html' import category_chip %}
 
 {% macro category_labels(task) %}
@@ -19,6 +20,23 @@
   {%- endif -%}
 {%- endmacro %}
 
+{% macro deadline_label(task, now, urgent_cutoff) %}
+{% if task.deadline %}
+  {% set delta = (task.deadline - now).total_seconds() %}
+  {% if task.status == 'Complete' %}
+    <span class="task-label label-deadline">Due {{ task.deadline.strftime('%b %d') }}</span>
+  {% elif delta < 0 %}
+    <span class="task-label label-overdue">❗ Overdue by {{ deadline_distance(delta) }}</span>
+  {% elif task.deadline <= urgent_cutoff %}
+    <span class="task-label label-due-soon">⚠️ Due in {{ deadline_distance(delta) }}</span>
+  {% elif delta < 604800 %}
+    <span class="task-label label-deadline">Due {{ (delta // 86400)|int }}d</span>
+  {% else %}
+    <span class="task-label label-deadline">{{ task.deadline.strftime('%b %d') }}</span>
+  {% endif %}
+{% endif %}
+{% endmacro %}
+
 {% macro task_labels(task, now, urgent_cutoff, include_categories=true) %}
   <div class="kanban-card-labels">
     {% if include_categories %}{{ category_labels(task) }}{% endif %}
@@ -26,10 +44,12 @@
     {% set upstream = task.get_upstream_count() %}
     {% set downstream = task.get_downstream_count() %}
     {% if upstream > 0 %}
-      <span class="task-label label-dependencies">⬅️ {{ upstream }}</span>
+      <span class="task-label relationship-count label-dependencies" title="Dependencies"
+            role="img" aria-label="{{ upstream }} {{ 'dependency' if upstream == 1 else 'dependencies' }}">{{ icon('dependency', 12) }}{{ upstream }}</span>
     {% endif %}
     {% if downstream > 0 %}
-      <span class="task-label label-dependents">➡️ {{ downstream }}</span>
+      <span class="task-label relationship-count label-dependents" title="Dependents"
+            role="img" aria-label="{{ downstream }} {{ 'dependent' if downstream == 1 else 'dependents' }}">{{ icon('dependent', 12) }}{{ downstream }}</span>
     {% endif %}
 
 
@@ -60,20 +80,7 @@
     {% endif %}
 
 
-    {% if task.deadline %}
-      {% set delta = (task.deadline - now).total_seconds() %}
-      {% if task.status == 'Complete' %}
-        <span class="task-label label-deadline">Due {{ task.deadline.strftime('%b %d') }}</span>
-      {% elif delta < 0 %}
-        <span class="task-label label-overdue">❗ Overdue by {{ deadline_distance(delta) }}</span>
-      {% elif task.deadline <= urgent_cutoff %}
-        <span class="task-label label-due-soon">⚠️ Due in {{ deadline_distance(delta) }}</span>
-      {% elif delta < 604800 %}
-        <span class="task-label label-deadline">Due {{ (delta // 86400)|int }}d</span>
-      {% else %}
-        <span class="task-label label-deadline">{{ task.deadline.strftime('%b %d') }}</span>
-      {% endif %}
-    {% endif %}
+    {{ deadline_label(task, now, urgent_cutoff) }}
 
   </div>
 {% endmacro %}

@@ -1,282 +1,47 @@
-<style>
-    /* Status badges */
-    .status-badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 10px;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: none;
-      letter-spacing: 0.3px;
-    }
-    .status-Free { background: #e3f2fd; color: #2196f3; }
-    .status-Blocked { background: #ffebee; color: #c62828; }
-    .status-Awaiting { background: #eeeeee; color: #757575; }
-    .status-Event { background: #fff3e0; color: #da8f1f; }
-    .status-Goal { background: #f3e5f5; color: #9300ef; }
-    .status-Complete { background: #e8f5e9; color: #4caf50; }
-
-    /* Two-column modal layout */
-    .modal-two-column {
-      display: flex;
-      gap: 0;
-    }
-    .modal-main-column {
-      flex: 1;
-      padding-right: 20px;
-
-    }
-    .modal-side-column {
-      width: 200px;
-      background: #f8f9fa;
-      padding: 16px;
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    /* Side column field styling */
-    .side-field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .side-field-label {
-      font-size: 12px;
-      font-weight: 600;
-      color: #555555;
-      text-transform: none;
-      letter-spacing: 0.3px;
-    }
-    .side-field-value {
-      font-size: 13px;
-      color: #1a1a1a;
-    }
-    .side-field input[type="datetime-local"],
-    .side-field input[type="number"] {
-      padding: 6px 8px;
-      font-size: 12px;
-      border: 1px solid #ddd;
-      border-radius: 6px;
-      background: #fff;
-      width: 80%;
-      box-sizing: border-box;
-    }
-    .side-field input:focus {
-      outline: none;
-      border-color: #2196f3;
-    }
-
-    .relationship-list {
-    max-height: 480px;
-    overflow-y: auto;
-    }
-
-
-    /* Goal badge styling (same as kanban) */
-    .label-goal {
-      display: inline-block;
-      background: #f3e5f5;
-      color: #9300ef;
-      font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font-weight: 500;
-      margin-bottom: 4px;
-    }
-
-    /* Compact view field */
-    .view-field {
-      margin-bottom: 8px;
-    }
-    .view-field-label {
-      font-size: 12px;
-      font-weight: 600;
-      color: #505050;
-      text-transform: none;
-      letter-spacing: 0.3px;
-      margin-bottom: 2px;
-    }
-    .view-field-value {
-      padding: 6px 10px;
-      background: #f5f7f9;
-      border-radius: 6px;
-      font-size: 13px;
-      color: #1a1a1a;
-      min-height: 14px;
-    }
-
-    .edit-link {
-        color: #2196f3;
-        cursor: pointer;
-    }
-
-    .dependency-list {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-    }
-    .dependency-list li {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 6px 10px;
-      background: #f5f7f9;
-      border-radius: 6px;
-      margin-bottom: 4px;
-      cursor: pointer;
-      transition: background 0.15s, filter 0.15s;
-      font-size: 13px;
-    }
-    .dependency-list li:hover {
-      filter: brightness(0.95);
-    }
-    /* Status-based colors for dependency list items */
-    .dependency-list li.dep-status-Free { background: #e3f2fd; color: #1565c0; }
-    .dependency-list li.dep-status-Blocked { background: #ffebee; color: #c62828; }
-    .dependency-list li.dep-status-Awaiting { background: #eeeeee; color: #616161; }
-    .dependency-list li.dep-status-Event { background: #fff3e0; color: #e65100; }
-    .dependency-list li.dep-status-Goal { background: #f3e5f5; color: #7b1fa2; }
-    .dependency-list li.dep-status-Complete { background: #e8f5e9; color: #2e7d32; }
-
-
-    .button-row {
-      display: flex;
-      gap: 10px;
-      justify-content: center;
-      flex-wrap: wrap;
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 1px solid #eee;
-    }
-
-    /* Compact edit form */
-    .edit-form {
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-    }
-    .edit-form label {
-      display: flex;
-      margin-top: 10px;
-      flex-direction: column;
-      font-size: 12px;
-      font-weight: 600;
-      color: #505050;
-      text-transform: none;
-      letter-spacing: 0.3px;
-      gap: 3px;
-    }
-    .edit-form input[type="text"],
-    .edit-form input[type="number"],
-    .edit-form input[type="datetime-local"],
-    .edit-form input[type="date"],
-    .edit-form input:not([type]),
-    .edit-form textarea,
-    .edit-form select {
-      padding: 8px 10px;
-      font-size: 13px;
-      border: 1px solid #ddd;
-      border-radius: 6px;
-      background: #fafafa;
-      color: #1a1a1a;
-      text-transform: none;
-      font-weight: 400;
-      letter-spacing: normal;
-    }
-    .edit-form input:focus,
-    .edit-form textarea:focus,
-    .edit-form select:focus {
-      outline: none;
-      border-color: #2196f3;
-      background: #fff;
-    }
-    .edit-form textarea {
-      resize: vertical;
-      min-height: 50px;
-    }
-
-    .checkbox-label {
-      flex-direction: row !important;
-      align-items: center;
-      gap: 8px !important;
-      text-transform: none !important;
-      font-weight: 400 !important;
-      color: #333 !important;
-      font-size: 13px !important;
-      cursor: pointer;
-    }
-    .checkbox-label input[type="checkbox"],
-    .checkbox-label input[type="radio"] {
-      width: 14px;
-      height: 14px;
-      accent-color: #2196f3;
-      cursor: pointer;
-    }
-
-    /* Side column checkbox styling - label fully left, checkbox aligned in column left of center */
-    .side-checkbox {
-      display: flex !important;
-      flex-direction: row !important;
-      align-items: center !important;
-      justify-content: space-between !important;
-      font-size: 12px !important;
-      color: #555555 !important;
-      cursor: pointer;
-      gap: 6px !important;
-      padding-right: 150px !important;
-    }
-
-    .side-checkbox input[type="checkbox"] {
-      width: 14px;
-      height: 14px;
-      accent-color: #2196f3;
-      margin: 0;
-      flex-shrink: 0;
-    }
-
-    /* Compact checkbox styling for top-right section */
-    .side-checkbox-compact {
-      display: grid !important;
-      grid-template-columns: 1fr 16px; /* text | checkbox */
-      align-items: center !important;
-      font-size: 12px !important;
-      color: #555555 !important;
-      cursor: pointer;
-      gap: 13px !important;
-    }
-
-    .side-checkbox-compact input[type="checkbox"] {
-      width: 14px;
-      height: 14px;
-      accent-color: #2196f3;
-      margin: 0;
-      flex-shrink: 0;
-    }
-
-</style>
-
-<!-- Edit Form -->
+{% from 'icons.html' import icon %}
 {% from 'task_categories.html' import category_picker %}
 {% from 'task_recurrence.html' import recurrence_settings %}
-<div id="edit">
-    <form method="POST" action="/update-task/{{ task.id }}" class="edit-form">
-        <div class="modal-two-column">
-            <!-- Main Column (left) -->
-            <div class="modal-main-column">
-                <!-- Title -->
-                <label>
-                    Title
-                    <input name="title" value="{{ task.title }}" required>
-                </label>
+{% from 'task_card_labels.html' import deadline_label %}
 
-                <!-- Description -->
-                <label class="view-field-label">
-                    Description
-                    <textarea name="description" style="min-height:60px;">{{ task.description or '' }}</textarea>
-                </label>
-                {{ category_picker(task.categories, task.id) }}
+{% macro relationship(kind, heading, entries, handler) %}
+<section class="task-relationship" aria-label="{{ heading }}">
+    <header class="task-relationship-header">
+        {{ icon('dependency' if kind == 'dependencies' else 'dependent', 14) }}
+        <h4>{{ heading }}</h4>
+        <span class="task-relationship-count" id="{{ kind }}-count">{{ entries | length }}</span>
+        <button type="button" class="task-modal-link" onclick="{{ handler | forceescape }}" aria-label="Edit {{ heading | lower }}">Edit</button>
+    </header>
+    <div id="{{ kind }}-view" class="task-relationship-body">
+        {% if entries %}
+        <ul class="task-relationship-list">
+            {% for entry in entries %}
+            <li><button type="button" onclick="openTask({{ entry.id }})">{{ entry.title }}</button></li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="task-relationship-empty">None</p>
+        {% endif %}
+    </div>
+</section>
+{% endmacro %}
+
+<div id="edit" data-edit-task-id="{{ task.id }}">
+    <header class="task-modal-header">
+        <h2 id="task-modal-title" tabindex="-1"><span class="task-modal-symbol">{{ icon('habits' if task.recurring else 'goal' if task.status == 'Goal' else 'kanban') }}</span>Edit task</h2>
+        <button type="button" class="btn btn-secondary task-modal-close" onclick="closeModal()" aria-label="Close">{{ icon('close', 15) }}</button>
+    </header>
+    <form method="POST" action="/update-task/{{ task.id }}" class="edit-form task-modal-form">
+        <div class="task-modal-layout">
+            <div class="task-modal-main">
+                <div class="task-modal-fields">
+                    <label>Title
+                        <input name="title" value="{{ task.title }}" required>
+                    </label>
+                    <label>Description
+                        <textarea name="description" rows="3" placeholder="Add a description…">{{ task.description or '' }}</textarea>
+                    </label>
+                </div>
+                {{ category_picker(task.categories, task.id, compact=true) }}
 
                 {% set history = task.habit_completions %}
                 {% if task.recurring or history %}
@@ -285,7 +50,7 @@
                     <ul>
                     {% for entry in history %}
                         <li data-completion-id="{{ entry.id }}">
-                            <strong>{{ entry.title }}{% if entry.outcome == 'missed' %} · Missed{% endif %}</strong>
+                            <strong>{{ entry.title }}</strong>{% if entry.outcome == 'missed' %} · Missed{% endif %}
                             {% if entry.description %}<p>{{ entry.description }}</p>{% endif %}
                         </li>
                     {% endfor %}
@@ -293,182 +58,79 @@
                 </details>
                 {% endif %}
 
-                <!-- Relationships -->
-                <div style="margin-top:12px;">
-
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:6px;">
-
-                        <!-- Direct Dependencies -->
-                        <div>
-                            <div class="view-field-label"
-                                style="text-align:center; display:flex; justify-content:center; gap:8px; align-items:center;">
-                                <span>⬅️ Dependencies</span>
-                                <span class="edit-link"
-                                    onclick="openEditDependenciesPopup({{ task.id }})">
-                                    (Edit)
-                                </span>
-                            </div>
-
-                            <div id="dependencies-view">
-                                {% set active_deps = task.dependencies
-                                    |selectattr('depends_on_task.deleted', 'equalto', false)
-                                    |selectattr('depends_on_task.status', 'ne', 'Complete')
-                                    |list %}
-
-                                {% if active_deps|length > 0 %}
-                                    <ul class="dependency-list relationship-list" style="overflow-y:auto;">
-                                        {% for dep in active_deps %}
-                                        <li class="dep-status-{{ dep.depends_on_task.status }}" onclick="openTask({{ dep.depends_on_task.id }})">
-                                            <span>{{ dep.depends_on_task.title }}</span>
-                                        </li>
-                                        {% endfor %}
-                                    </ul>
-                                {% else %}
-                                    <div class="view-field-value">None</div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <!-- Direct Dependents -->
-                        <div>
-                            <div class="view-field-label relationship-list"
-                                style="text-align:center; display:flex; justify-content:center; gap:8px; align-items:center;">
-                                <span>Dependents</span>
-                                <span class="edit-link"
-                                    onclick="openDependentsPopup({{ task.id }}, '{{ task.title|e }}')">
-                                    (Edit) ➡️
-                                </span>
-                            </div>
-
-                            <div id="dependents-view">
-                                <div class="view-field-value">
-                                </div>
-                            </div>
-                        </div>
+                <section class="task-modal-relationships">
+                    <header class="task-modal-section-heading">
+                        <h3>Relationships</h3>
+                        {% if not task.recurring and (task.status == 'Goal' or task.get_downstream_goals()) %}
+                        <button type="button" class="task-modal-link" onclick="viewTaskOnGraph({{ task.id }})">{{ icon('flowchart', 14) }}View on DAG</button>
+                        {% endif %}
+                    </header>
+                    {% set active_dependents = task.dependents | map(attribute='task') | rejectattr('deleted') | rejectattr('status', 'equalto', 'Complete') | list %}
+                    <div class="task-relationship-grid">
+                        {{ relationship('dependencies', 'Dependencies', task.incomplete_dependencies, 'openEditDependenciesPopup(' ~ task.id ~ ')') }}
+                        {{ relationship('dependents', 'Dependents', active_dependents, 'openDependentsPopup(' ~ task.id ~ ', ' ~ (task.title | tojson) ~ ')') }}
                     </div>
+                </section>
+            </div>
 
-                    {% set on_dag = task.status == 'Goal' or task.get_downstream_goals()|length > 0 %}
-
-                    {% if on_dag %}
-                    <div style="display:flex; justify-content:center; margin-top:12px;">
-                        <button
-                            type="button"
-                            class="btn btn-secondary"
-                            onclick="viewTaskOnGraph({{ task.id }})"
-                        >
-                            View on DAG
-                        </button>
+            <aside class="task-modal-sidebar">
+                <section>
+                    <div class="task-modal-status"><h3>Status</h3><span class="status-badge status-{{ task.status }}">{{ task.status }}</span></div>
+                    {% set goals = task.get_downstream_goals() %}
+                    {% if goals %}
+                    <h3>{{ 'Goal' if goals | length == 1 else 'Goals' }}</h3>
+                    <div class="task-modal-goals">
+                        {% for goal in goals %}
+                        <button type="button" class="task-modal-goal" onclick="openTask({{ goal.id }})">{{ icon('goal', 14) }}{{ goal.title }}</button>
+                        {% endfor %}
                     </div>
                     {% endif %}
-                </div>
-            </div>
+                </section>
 
-            <!-- Side Column (right) -->
-            <div class="modal-side-column">
+                <section class="task-modal-timing">
+                    <h3>Timing</h3>
+                    <label>Schedule
+                        <input type="datetime-local" name="scheduled_datetime" id="edit-scheduled-datetime"
+                               value="{{ task.scheduled_datetime.strftime('%Y-%m-%dT%H:%M') if task.scheduled_datetime else '' }}"
+                               onchange="updateScheduleDependentOptionsEdit()">
+                    </label>
+                    <label>
+                        <span class="task-modal-due">Due {{ deadline_label(task, now, urgent_cutoff) }}</span>
+                        <input type="datetime-local" name="deadline"
+                               value="{{ task.deadline.strftime('%Y-%m-%dT%H:%M') if task.deadline else '' }}"
+                               oninput="this.previousElementSibling.querySelector('.task-label')?.setAttribute('hidden', '')">
+                    </label>
+                    <label>Duration (hours)
+                        <input type="number" name="estimated_duration" step="0.5"
+                               value="{{ task.estimated_duration if task.estimated_duration is not none else '' }}">
+                    </label>
+                </section>
 
-                <!-- Top row: Goal/Status on left, checkboxes on right -->
-                <div style="display:flex; gap:16px;">
-                    <!-- Left: Goal and Status -->
-                    <div style="flex:1; display:flex; flex-direction:column; gap:12px;">
-                        <!-- Goal(s) -->
-                        <div class="side-field">
-                            <div class="side-field-label">Goals</div>
-                            <div class="side-field-value">
-                                {% set downstream_goals = task.get_downstream_goals() %}
-                                {% if downstream_goals|length > 0 %}
-                                    {% for goal in downstream_goals %}
-                                        <span class="label-goal">{{ goal.title }}</span>
-                                    {% endfor %}
-                                {% else %}
-                                    <span style="color:#999; font-size:12px;">None</span>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <!-- Status -->
-                        <div class="view-field">
-                            <div class="view-field-label">Status</div>
-                            <div class="view-field-value" style="background:transparent; padding:4px 0;">
-                                <span class="status-badge status-{{ task.status }}">{{ task.status }}</span>
-                            </div>
-                        </div>
+                <section>
+                    <h3>Task options</h3>
+                    <div class="task-modal-options">
+                        <label id="edit-fixed-time-label">
+                            <input type="checkbox" name="fixed_time" id="edit-fixed-time-checkbox" {% if task.fixed_time %}checked{% endif %}>Event
+                        </label>
+                        <label><input type="checkbox" name="awaiting" {% if task.awaiting %}checked{% endif %}>Delegated</label>
+                        <label><input type="checkbox" name="unknown_dependencies" {% if task.unknown_dependencies %}checked{% endif %}>Goal</label>
+                        {{ recurrence_settings(task, compact=true) }}
                     </div>
-
-                    <!-- Right: Checkboxes -->
-                    <div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">
-                        <!-- Fixed time / Event -->
-                        <label class="side-checkbox-compact" id="edit-fixed-time-label">
-                            <span>Event</span>
-                            <input type="checkbox" name="fixed_time" id="edit-fixed-time-checkbox" {% if task.fixed_time %}checked{% endif %}>
-                        </label>
-
-                        <!-- Delegated -->
-                        <label class="side-checkbox-compact">
-                            <span>Delegated</span>
-                            <input type="checkbox" name="awaiting" {% if task.awaiting %}checked{% endif %}>
-                        </label>
-
-                        <!-- Mark as Goal -->
-                        <label class="side-checkbox-compact">
-                            <span>Goal</span>
-                            <input type="checkbox" name="unknown_dependencies" {% if task.unknown_dependencies %}checked{% endif %}>
-                        </label>
-                    </div>
-                </div>
-
-                <!-- Schedule -->
-                <div class="side-field">
-                    <div class="side-field-label">Schedule</div>
-                    <input type="datetime-local"
-                        name="scheduled_datetime"
-                        id="edit-scheduled-datetime"
-                        value="{{ task.scheduled_datetime.strftime('%Y-%m-%dT%H:%M') if task.scheduled_datetime else '' }}"
-                        onchange="updateScheduleDependentOptionsEdit()">
-                </div>
-
-                {{ recurrence_settings(task) }}
-
-                <!-- Due date -->
-                <div class="side-field">
-                    <div class="side-field-label">Due</div>
-                    <input type="datetime-local"
-                        name="deadline"
-                        value="{{ task.deadline.strftime('%Y-%m-%dT%H:%M') if task.deadline else '' }}">
-                </div>
-
-                <!-- Duration -->
-                <div class="side-field">
-                    <div class="side-field-label">Duration (hours)</div>
-                    <input type="number" name="estimated_duration" step="0.5"
-                        value="{{ task.estimated_duration if task.estimated_duration else '' }}">
-                </div>
-            </div>
+                </section>
+            </aside>
         </div>
 
-        <!-- Edit form buttons -->
-        <div class="button-row">
-            <button type="submit" class="btn btn-primary">
-                Save
-            </button>
-
-            <button type="button" class="btn btn-secondary" onclick="closeModal()">
-                Cancel
-            </button>
-
-            <button
-                type="button"
-                class="btn btn-success"
-                {% if task.recurring %}onclick="habitsUI.openToday()"{% else %}onclick="quickComplete({{ task.id }})"{% endif %}
-                {% if task.status == 'Complete' %}disabled{% endif %}>
-                {{ 'Record' if task.recurring else 'Complete' }}
-            </button>
-
-            <button
-                type="button"
-                class="btn btn-danger"
-                onclick="quickDelete({{ task.id }})">
-                Delete
-            </button>
-        </div>
+        <footer class="task-modal-footer">
+            <button type="button" class="task-modal-delete" onclick="quickDelete({{ task.id }})">{{ icon('trash', 15) }}Delete task</button>
+            <div class="task-modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                <button type="button" class="btn btn-secondary"
+                        {% if task.recurring %}onclick="habitsUI.openToday()"{% else %}onclick="quickComplete({{ task.id }})"{% endif %}
+                        {% if task.status == 'Complete' %}disabled{% endif %}>
+                    {{ icon('habits' if task.recurring else 'check', 14) }}{{ 'Record' if task.recurring else 'Complete' }}
+                </button>
+                <button type="submit" class="btn btn-primary">Save changes</button>
+            </div>
+        </footer>
     </form>
 </div>

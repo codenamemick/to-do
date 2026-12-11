@@ -1,10 +1,11 @@
+{% from 'icons.html' import icon %}
 <!doctype html>
 <html>
 <head>
   <title>PM Tool</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="{{ url_for('static', filename='wiki.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='habits.css', v='habit-outcomes') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='habits.css', v='single-tracker') }}">
 
   <!-- Google Fonts - Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +14,7 @@
 
   <style>
     * {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      font-family: var(--app-font, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif);
     }
 
     :root {
@@ -375,11 +376,6 @@
     }
     .kanban-column-add:hover {
       background: #dedede;
-    }
-    .kanban-column-header .kanban-column-desc {
-      margin: 0;
-      font-size: 12px;
-      color: #000;
     }
     .kanban-column-body {
       flex: 1;
@@ -1557,6 +1553,10 @@
 
     .app-header {
       display: flex;
+      align-items: center;
+      padding: 5px 20px;
+      border-bottom: 1px solid #eee;
+      background: #fff;
     }
 
     .task-header-controls {
@@ -1565,6 +1565,18 @@
       justify-content: center;
       align-items: center;
       gap: 16px;
+    }
+
+    #task-search-input {
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      width: 200px;
+      font-size: 14px;
+    }
+
+    #main-add-button {
+      padding: 10px 24px;
     }
 
     .task-views {
@@ -1993,6 +2005,8 @@
     }
 
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css') }}">
 </head>
 
 <body>
@@ -2000,7 +2014,7 @@
 <div style="display:flex; flex-direction:column; height:100vh; height:100dvh;">
 
   <!-- Top Header Bar -->
-  <div class="app-header" style="align-items:center; padding:5px 20px; border-bottom:1px solid #eee; background:#fff;">
+  <div class="app-header">
     <button id="navigation-toggle" type="button" class="btn btn-secondary" aria-controls="view-navigation" aria-expanded="false">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" aria-hidden="true" focusable="false">
@@ -2010,17 +2024,18 @@
     </button>
     <div id="task-header-controls" class="task-header-controls">
       <div style="position:relative;">
+        {{ icon('search', 15, 'task-search-icon') }}
         <input type="text" id="task-search-input" placeholder="Search tasks..."
+               aria-label="Search tasks"
                oninput="handleTaskSearch(this.value)"
                onfocus="handleTaskSearchFocus()"
-               onkeydown="handleSearchKeydown(event)"
-               style="padding:8px 12px; border:1px solid #ddd; border-radius:6px; width:200px; font-size:14px;">
+               onkeydown="handleSearchKeydown(event)">
         <div id="task-search-results" style="display:none; position:absolute; top:100%; left:0; right:0;
              background:#fff; border:1px solid #ddd; border-top:none; border-radius:0 0 6px 6px;
              max-height:300px; overflow-y:auto; z-index:1000; box-shadow:0 4px 12px rgba(0,0,0,0.15);">
         </div>
       </div>
-      <button id="main-add-button" class="btn btn-primary" onclick="openModal(currentView === 'habits' ? 'Habits' : undefined)" style="padding:10px 24px;">
+      <button id="main-add-button" class="btn btn-primary" onclick="openModal(currentView === 'habits' ? 'Habits' : undefined)">
         + Add Task
       </button>
     </div>
@@ -2068,7 +2083,7 @@
                         <!-- Direct Dependencies -->
                         <div>
                             <div class="view-field-label" style="text-align:center; display:flex; justify-content:center; gap:8px; align-items:center;">
-                                <span>⬅️ Dependencies</span>
+                                <span class="relationship-heading">{{ icon('dependency', 14) }}Dependencies</span>
                                 <span class="edit-link" onclick="openCreateDependenciesPopup()">(Edit)</span>
                             </div>
                             <div id="create-deps-container">
@@ -2079,8 +2094,8 @@
                         <!-- Direct Dependents -->
                         <div>
                             <div class="view-field-label" style="text-align:center; display:flex; justify-content:center; gap:8px; align-items:center;">
-                                <span>Dependents</span>
-                                <span class="edit-link" onclick="openCreateDependentsPopup()">(Edit) ➡️</span>
+                                <span class="relationship-heading">{{ icon('dependent', 14) }}Dependents</span>
+                                <span class="edit-link" onclick="openCreateDependentsPopup()">(Edit)</span>
                             </div>
                             <div id="create-dependents-container">
                                 <div class="view-field-value">None</div>
@@ -2178,11 +2193,12 @@
 
   <div id="app-workspace" class="app-workspace">
     <nav id="view-navigation" class="view-navigation" aria-label="Views" hidden>
-      <button type="button" class="btn" data-view="kanban">Kanban</button>
-      <button type="button" class="btn" data-view="habits">Habits</button>
-      <button type="button" class="btn" data-view="calendar">Calendar</button>
-      <button type="button" class="btn" data-view="flowchart">DAG</button>
-      <button type="button" class="btn" data-view="wiki">Wiki</button>
+      {% for view, label in [
+        ('kanban', 'Kanban'), ('habits', 'Habits'), ('calendar', 'Calendar'),
+        ('flowchart', 'DAG'), ('wiki', 'Wiki')
+      ] %}
+      <button type="button" class="btn" data-view="{{ view }}">{{ icon(view) }}{{ label }}</button>
+      {% endfor %}
     </nav>
   <!-- Task views -->
   <main id="task-views" class="task-views" aria-label="Task views">
@@ -2230,7 +2246,7 @@
     <div id="kanban-view" style="display:none; flex:1; flex-direction:column; min-height:0;">
       <p id="kanban-empty" role="status" hidden>No tasks match the current filters.</p>
       <div class="kanban-scroll">
-        <div id="kanban-inner" style="display:flex; gap:12px; height:100%; min-width:max-content;">
+        <div id="kanban-inner">
           {% include 'kanban_partial.html' %}
         </div>
       </div>
@@ -2241,7 +2257,7 @@
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
         <div style="display:flex; align-items:center; gap:6px;">
           <label for="edge-filter" style="font-size:13px; color:#555;">Edges:</label>
-          <select id="edge-filter" onchange="applyEdgeFilter()" style="padding:4px 8px; border-radius:4px; border:1px solid #ccc; font-size:13px;">
+          <select id="edge-filter" onchange="applyEdgeFilter()">
             <option value="transitive">Transitive</option>
             <option value="all">All</option>
           </select>
@@ -2314,7 +2330,7 @@
 </div>
 
 <!-- Task Modal Container -->
-<div id="task-modal" class="modal" style="display:none;">
+<div id="task-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="task-modal-title" style="display:none;">
 </div>
 
 <dialog id="habit-completion-dialog" class="habit-completion-dialog" aria-labelledby="habit-completion-title">
@@ -2542,6 +2558,7 @@
     if (view === 'graph') view = 'flowchart';
     if (!['calendar', 'kanban', 'flowchart', 'wiki', 'habits'].includes(view)) view = 'kanban';
 
+    const enteringDAG = view === 'flowchart' && currentView !== 'flowchart';
     currentView = view;
 
     // Hide all views
@@ -2578,7 +2595,7 @@
     }
     if (view === 'wiki') return wikiUI.show();
     if (view === 'habits') return habitsUI.show();
-    if (view === 'flowchart') return refreshFlowchart();
+    if (view === 'flowchart') return refreshFlowchart({fitOnOpen: enteringDAG});
   }
 
   function pastelize(hex, mix = 0.15) {
@@ -2632,7 +2649,8 @@
   };
 
   const STATUS_SURFACES = Object.fromEntries(Object.keys(STATUS_COLORS).map(status =>
-    [status, _cs.getPropertyValue('--status-' + status.toLowerCase() + '-surface').trim()],
+    [status, (_cs.getPropertyValue('--dag-' + status.toLowerCase() + '-surface') ||
+      _cs.getPropertyValue('--status-' + status.toLowerCase() + '-surface')).trim()],
   ));
   const NODE_STROKE_WIDTH = 1;
 
@@ -2895,7 +2913,7 @@
     container.replaceChildren(message);
   }
 
-  async function refreshFlowchart() {
+  async function refreshFlowchart({fitOnOpen = false} = {}) {
     flowchartRefresh?.abort();
     const request = new AbortController();
     flowchartRefresh = request;
@@ -2908,7 +2926,7 @@
       if (request.signal.aborted || currentView !== 'flowchart') return;
       taskFilters.syncGoals(data.goals);
       const query = taskFilters.query();
-      const refit = renderedGoalQuery === null ? Boolean(query) : renderedGoalQuery !== query;
+      const goalFilterChanged = renderedGoalQuery !== query;
       renderedGoalQuery = query;
       flowchartData = data;
 
@@ -2933,9 +2951,8 @@
         initFlowchart();
       } else {
         drawFlowchartLayout();
+        if (fitOnOpen || goalFilterChanged) fitFlowchart({animate: !fitOnOpen});
       }
-
-      if (refit) fitFlowchart();
     } catch (error) {
       if (error.name === 'AbortError') return;
       console.error('Error refreshing flowchart:', error);
@@ -2945,8 +2962,6 @@
 
   function initFlowchart() {
     const container = document.getElementById('flowchart-container');
-    const width = container.clientWidth;
-    const height = container.clientHeight;
     const interactiveElements = '.node, .edge-hitarea, .bend-handle, .node-connector';
 
     // Clear any existing content (except instructions)
@@ -3134,13 +3149,7 @@
       .attr('fill', '#c62828');
 
     drawFlowchartLayout();
-
-    const centerX = d3.mean(flowchartNodes, node => node.x);
-    const centerY = d3.mean(flowchartNodes, node => node.y);
-    const scale = 0.5;
-    const x = width / 2 - centerX * scale;
-    const y = height / 2 - centerY * scale;
-    flowchartSvg.call(flowchartZoom.transform, d3.zoomIdentity.translate(x, y).scale(scale));
+    fitFlowchart({animate: false});
   }
 
   function edgeKey(from, to) {
@@ -3801,7 +3810,7 @@
     );
   }
 
-  function fitFlowchart() {
+  function fitFlowchart({animate = true} = {}) {
     if (!flowchartSvg || !flowchartNodes.length) return;
 
     const container = document.getElementById('flowchart-container');
@@ -3830,13 +3839,12 @@
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
 
-    flowchartSvg.transition().duration(500).call(
-      flowchartZoom.transform,
-      d3.zoomIdentity
-        .translate(width / 2, height / 2)
-        .scale(scale)
-        .translate(-centerX, -centerY)
-    );
+    const transform = d3.zoomIdentity
+      .translate(width / 2, height / 2)
+      .scale(scale)
+      .translate(-centerX, -centerY);
+    const canvas = animate ? flowchartSvg.transition().duration(500) : flowchartSvg.interrupt();
+    canvas.call(flowchartZoom.transform, transform);
   }
 
   function resetFlowchartLayout() {
@@ -3860,15 +3868,9 @@
         modal.innerHTML = html;
         loadTaskCategories(modal);
         document.getElementById('overlay').style.display = 'block';
-        document.getElementById('task-modal').style.display = 'block';
-
-        const firstInput = document
-          .getElementById('task-modal')
-          ?.querySelector('input, textarea, select');
-
-        if (firstInput) firstInput.focus();
-
-        loadDependentsForEditModal(id);
+        modal.style.display = 'block';
+        modal.scrollTop = 0;
+        modal.querySelector('#task-modal-title')?.focus({preventScroll: true});
       });
   }
 
@@ -4365,62 +4367,43 @@
     }
   }
 
-  function loadDependenciesForEditModal(taskId) {
-    console.log('loadDependenciesForEditModal CALLED for task', taskId);
-
-    fetch(`/api/task/${taskId}/dependencies-data`)
-      .then(res => res.json())
-      .then(data => {
-        const modal = document.getElementById('task-modal');
-        const container = modal
-          ? modal.querySelector('#dependencies-view')
-          : null;
-
-        if (!container) {
-          console.warn('dependencies-view not found in task modal');
-          return;
-        }
-
-        const deps = data.tasks.filter(
-          t => t.is_dependency && !t.deleted && t.status !== 'Complete'
-        );
-
-        if (deps.length === 0) {
-          container.innerHTML = '<div class="view-field-value">None</div>';
-          return;
-        }
-
-        const ul = document.createElement('ul');
-        ul.className = 'dependency-list';
-        ul.style.maxHeight = '240px';
-        ul.style.overflowY = 'auto';
-
-        deps.forEach(task => {
-          const li = document.createElement('li');
-          li.onclick = () => openTask(task.id);
-          li.innerHTML = `
-            <span>${escapeHtml(task.title)}</span>
-            <span class="status-badge status-${task.status}">
-              ${task.status}
-            </span>
-          `;
-          ul.appendChild(li);
-        });
-
-        container.innerHTML = '';
-        container.appendChild(ul);
-
-        console.log(
-          'loadDependenciesForEditModal DONE. Rendered deps:',
-          deps.map(d => d.id)
-        );
-      })
-      .catch(err => {
-        console.error('Failed to load dependencies for edit modal', err);
-      });
+  async function refreshEditRelationships(taskId, kind, flag) {
+    const form = document.querySelector(`#task-modal [data-edit-task-id="${Number(taskId)}"]`);
+    if (!form) return;
+    try {
+      const response = await fetch(`/api/task/${taskId}/${kind}-data`);
+      if (!response.ok || !form.isConnected) return;
+      const data = await response.json();
+      const tasks = data.tasks.filter(task => task[flag]);
+      const container = form.querySelector('#' + kind + '-view');
+      form.querySelector('#' + kind + '-count').textContent = tasks.length;
+      if (!tasks.length) {
+        const empty = document.createElement('p');
+        empty.className = 'task-relationship-empty';
+        empty.textContent = 'None';
+        container.replaceChildren(empty);
+        return;
+      }
+      const list = document.createElement('ul');
+      list.className = 'task-relationship-list';
+      for (const task of tasks) {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = task.title;
+        button.addEventListener('click', () => openTask(task.id));
+        item.append(button);
+        list.append(item);
+      }
+      container.replaceChildren(list);
+    } catch (error) {
+      console.error('Could not refresh task relationships:', error);
+    }
   }
 
-
+  function loadDependenciesForEditModal(taskId) {
+    return refreshEditRelationships(taskId, 'dependencies', 'is_dependency');
+  }
 
   function closeEditDependenciesPopup() {
     console.log('CLOSE EDIT DEPENDENCIES POPUP fired. currentEditTaskId =', currentEditTaskId);
@@ -4440,41 +4423,7 @@
   let allTasksForDependents = [];
 
   function loadDependentsForEditModal(taskId) {
-    fetch(`/api/task/${taskId}/dependents-data`)
-      .then(res => res.json())
-      .then(data => {
-        const container = document.getElementById('dependents-view');
-        if (!container) return;
-
-        container.innerHTML = '';
-
-        const dependents = data.tasks.filter(t => t.is_dependent);
-
-        if (dependents.length === 0) {
-          container.innerHTML = '<div class="view-field-value">None</div>';
-          return;
-        }
-
-        const ul = document.createElement('ul');
-        ul.className = 'dependency-list';
-        ul.style.maxHeight = '240px';
-        ul.style.overflowY = 'auto';
-
-        dependents.forEach(task => {
-          const li = document.createElement('li');
-          li.className = `dep-status-${task.status}`;
-          li.onclick = () => openTask(task.id);
-
-          li.innerHTML = `<span>${escapeHtml(task.title)}</span>`;
-
-          ul.appendChild(li);
-        });
-
-        container.appendChild(ul);
-      })
-      .catch(err => {
-        console.error('Failed to load dependents for edit modal', err);
-      });
+    return refreshEditRelationships(taskId, 'dependents', 'is_dependent');
   }
 
   let currentEditTaskId = null;
@@ -5099,8 +5048,8 @@ function getTaskSortRank(task) {
 
 
 </script>
-<script src="{{ url_for('static', filename='task_categories.js', v='pastel-categories') }}"></script>
-<script src="{{ url_for('static', filename='habits.js', v='habit-record-navigation') }}"></script>
+<script src="{{ url_for('static', filename='task_categories.js', v='category-menu') }}"></script>
+<script src="{{ url_for('static', filename='habits.js', v='single-tracker') }}"></script>
 <script src="{{ url_for('static', filename='dag-layout.js', v='kanban-labels') }}"></script>
 <script src="{{ url_for('static', filename='chat.js', v='temporary-dag-layout') }}"></script>
 

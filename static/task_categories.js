@@ -13,7 +13,8 @@ function setupCategoryPicker(picker) {
   const {taskId, saveUrl} = picker.dataset;
   const options = picker.querySelector('.category-options');
   const template = picker.querySelector('.category-option-template');
-  const nameInput = picker.querySelector('.category-create input[type="text"]');
+  const createRow = picker.querySelector('.category-create');
+  const nameInput = createRow.querySelector('input[type="text"]');
   const newSwatch = picker.querySelector('.category-create .category-swatch');
   const feedback = picker.querySelector('.category-feedback');
   const selectionCount = picker.querySelector('.category-selection');
@@ -79,6 +80,7 @@ function setupCategoryPicker(picker) {
     swatch.setAttribute('aria-label', 'Color for ' + name);
     swatch.title = 'Change color for ' + name;
     option.querySelector('.category-rename').setAttribute('aria-label', 'Rename ' + name);
+    option.querySelector('.category-menu-trigger')?.setAttribute('aria-label', 'Options for ' + name);
   }
 
   function addOption(name, color, id) {
@@ -237,6 +239,102 @@ function setupCategoryPicker(picker) {
     updateCategoryColors();
     saveSelection(checkbox);
     nameInput.focus();
+  }
+
+  const newCategory = picker.querySelector('.category-new');
+  if (newCategory) {
+    newCategory.addEventListener('click', () => {
+      createRow.hidden = !createRow.hidden;
+      newCategory.setAttribute('aria-expanded', String(!createRow.hidden));
+      if (!createRow.hidden) nameInput.focus();
+    });
+
+    const menu = picker.querySelector('.category-context-menu');
+    const deleteDialog = picker.querySelector('.category-delete-dialog');
+    const deleteName = deleteDialog.querySelector('.category-delete-name');
+    const deleteError = deleteDialog.querySelector('.category-delete-error');
+    const deleteConfirm = deleteDialog.querySelector('.category-delete-confirm');
+    const deleteCancel = deleteDialog.querySelector('.category-dialog-close');
+    let menuOption;
+    let deleteOption;
+
+    function openCategoryMenu(option, x, y) {
+      menuOption = option;
+      menu.querySelector('[data-category-action="delete"]').disabled = !option.dataset.categoryId;
+      if (!menu.matches(':popover-open')) menu.showPopover();
+      menu.style.left = Math.max(6, Math.min(x, window.innerWidth - menu.offsetWidth - 6)) + 'px';
+      menu.style.top = Math.max(6, Math.min(y, window.innerHeight - menu.offsetHeight - 6)) + 'px';
+      menu.querySelector('button').focus();
+    }
+
+    function openCategoryMenuAtChip(option) {
+      const {left, bottom} = option.getBoundingClientRect();
+      openCategoryMenu(option, left, bottom + 4);
+    }
+
+    options.addEventListener('contextmenu', event => {
+      const option = event.target.closest('.category-option');
+      if (!option) return;
+      event.preventDefault();
+      if (event.clientX || event.clientY) openCategoryMenu(option, event.clientX, event.clientY);
+      else openCategoryMenuAtChip(option);
+    });
+    options.addEventListener('click', event => {
+      const trigger = event.target.closest('.category-menu-trigger');
+      if (trigger) openCategoryMenuAtChip(trigger.closest('.category-option'));
+    });
+    options.addEventListener('keydown', event => {
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      const option = event.target.closest('.category-option');
+      if (!option) return;
+      event.preventDefault();
+      openCategoryMenuAtChip(option);
+    });
+    menu.addEventListener('click', event => {
+      const action = event.target.closest('[data-category-action]')?.dataset.categoryAction;
+      if (!action || !menuOption) return;
+      menu.hidePopover();
+      if (action === 'rename') openRename(menuOption);
+      if (action === 'color') openPalette(menuOption.querySelector('.category-swatch'));
+      if (action === 'delete') {
+        deleteOption = menuOption;
+        deleteName.textContent = deleteOption.querySelector('input[type="checkbox"]').value;
+        deleteError.hidden = true;
+        deleteDialog.showModal();
+      }
+    });
+    deleteDialog.addEventListener('cancel', event => {
+      if (deleteConfirm.disabled) event.preventDefault();
+    });
+    deleteConfirm.addEventListener('click', async () => {
+      const option = deleteOption;
+      const name = deleteName.textContent;
+      deleteConfirm.disabled = deleteCancel.disabled = true;
+      deleteError.hidden = true;
+      try {
+        await Promise.resolve(taskCategorySaves.get(taskId));
+        const response = await fetch('/api/categories/' + option.dataset.categoryId, {
+          method: 'DELETE',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name}),
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || 'Could not delete this category.');
+        }
+        option.remove();
+        updateCategoryColors();
+        deleteDialog.close();
+        newCategory.focus();
+        announce('Category deleted.');
+        if (currentView === 'kanban') refreshKanban({preserveScroll: true});
+      } catch (error) {
+        deleteError.textContent = error.message;
+        deleteError.hidden = false;
+      } finally {
+        deleteConfirm.disabled = deleteCancel.disabled = false;
+      }
+    });
   }
 
   options.addEventListener('input', updateCategoryColors);

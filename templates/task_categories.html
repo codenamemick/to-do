@@ -1,9 +1,10 @@
+{% from 'icons.html' import icon %}
 {% macro category_chip(name, colors, board=false) -%}
 {% set fill, ink = colors -%}
 <span class="category-chip{% if board %} label-category{% endif %}" style="--category-color: {{ fill }}; --category-ink: {{ ink }}; background-color: var(--category-color); color: var(--category-ink)">{{ name }}</span>
 {%- endmacro %}
 
-{% macro category_option(name, color, category_id=none, checked=false) %}
+{% macro category_option(name, color, category_id=none, checked=false, compact=false) %}
 <div class="category-option"{% if category_id is not none %} data-category-id="{{ category_id }}"{% endif %}>
   <label>
     <input type="checkbox" name="category_names" value="{{ name }}"{% if checked %} checked{% endif %}>
@@ -11,11 +12,20 @@
   </label>
   <button type="button" class="category-swatch" value="{{ color }}" data-saved-color="{{ color }}" style="--swatch-color: {{ color }}" aria-haspopup="dialog" aria-label="Color for {{ name }}" title="Change color for {{ name }}"></button>
   <button type="button" class="category-rename" aria-haspopup="dialog" aria-label="Rename {{ name }}">Rename</button>
+  {% if compact %}
+  <button type="button" class="category-menu-trigger" aria-haspopup="true" aria-label="Options for {{ name }}">{{ icon('more', 14) }}</button>
+  {% endif %}
 </div>
 {% endmacro %}
 
-{% macro category_picker(selected=(), task_id=none) %}
-<section class="category-picker" aria-label="Categories"{% if task_id is not none %} data-task-id="{{ task_id }}" data-save-url="{{ url_for('update_task_category', task_id=task_id) }}"{% endif %}>
+{% macro category_picker(selected=(), task_id=none, compact=false) %}
+<section class="category-picker{% if compact %} category-picker-compact{% endif %}" aria-label="Categories"{% if task_id is not none %} data-task-id="{{ task_id }}" data-save-url="{{ url_for('update_task_category', task_id=task_id) }}"{% endif %}>
+  {% if compact %}
+  <header class="task-modal-section-heading">
+    <h3>Categories</h3>
+    <span class="category-selection"></span>
+  </header>
+  {% else %}
   <h3 class="category-heading">
     <svg class="category-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M20 13.2 13.2 20a2 2 0 0 1-2.8 0L4 13.6V4h9.6l6.4 6.4a2 2 0 0 1 0 2.8Z"/>
@@ -24,21 +34,43 @@
     Categories
     <span class="category-selection"></span>
   </h3>
+  {% endif %}
   <input type="hidden" name="categories_present" value="1">
   <input type="hidden" name="category_colors" value="{}">
   {% if task_id is not none %}<input type="hidden" name="categories_autosave" value="1" disabled>{% endif %}
-  <template class="category-option-template">{{ category_option('', '#e3f2fd') }}</template>
+  <template class="category-option-template">{{ category_option('', '#e3f2fd', compact=compact) }}</template>
+  {% if compact %}<div class="category-chip-region">{% endif %}
   <div class="category-options" role="group" aria-label="Task categories">
     {%- for category in selected %}
-    {{ category_option(category.name, category.display_color, category.id, true) }}
+    {{ category_option(category.name, category.display_color, category.id, true, compact=compact) }}
     {% endfor -%}
   </div>
-  <div class="category-create">
+  {% if compact %}
+    <button type="button" class="category-new" aria-expanded="false">{{ icon('plus', 14) }}New category</button>
+  </div>
+  {% endif %}
+  <div class="category-create"{% if compact %} hidden{% endif %}>
     <input type="text" aria-label="New category name" placeholder="New category name" maxlength="80">
     <button type="button" class="category-swatch" value="#e3f2fd" data-saved-color="#e3f2fd" style="--swatch-color: #e3f2fd" aria-haspopup="dialog" aria-label="New category color" title="Choose a color for the new category"></button>
     <button type="button" class="btn btn-primary category-add"><span aria-hidden="true">+</span> Add category</button>
   </div>
   <p class="category-feedback" role="status" hidden></p>
+  {% if compact %}
+  <div class="category-context-menu" popover="auto" role="group" aria-label="Category options">
+    <button type="button" data-category-action="rename">Rename</button>
+    <button type="button" data-category-action="color">Change colour</button>
+    <button type="button" data-category-action="delete">Delete category</button>
+  </div>
+  <dialog class="category-dialog category-delete-dialog" aria-label="Delete category">
+    <h3>Delete category?</h3>
+    <p>“<strong class="category-delete-name"></strong>” will be removed from every task that uses it. The tasks will remain.</p>
+    <p class="category-delete-error" role="alert" hidden></p>
+    <div class="category-dialog-actions">
+      <button type="button" class="btn btn-secondary category-dialog-close" autofocus>Cancel</button>
+      <button type="button" class="btn btn-danger category-delete-confirm">Delete category</button>
+    </div>
+  </dialog>
+  {% endif %}
   <dialog class="category-dialog category-palette" aria-label="Choose a pastel color">
     <h3>Choose a pastel color</h3>
     <div class="category-palette-options" role="group" aria-label="Pastel colors"></div>

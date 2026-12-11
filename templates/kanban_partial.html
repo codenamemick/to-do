@@ -1,8 +1,9 @@
 {% from 'task_card_labels.html' import category_labels, task_labels, task_status_icons %}
+{% from 'icons.html' import icon %}
 <script type="application/json" class="kanban-goal-options">{{ goal_options | default([]) | tojson }}</script>
 <script type="application/json" class="kanban-category-options">{{ category_options | default([]) | tojson }}</script>
 
-{% set type_icons = {'Free': '📝', 'Habits': '🔁', 'Goal': '🎯'} %}
+{% set type_icons = {'Free': 'kanban', 'Habits': 'habits', 'Goal': 'goal'} %}
 
 {% macro task_card(task, completion) %}
   <li data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})"
@@ -37,15 +38,14 @@
   </li>
 {% endmacro %}
 
-{% for status, label, description, add_label in [
-  ('Free', 'Actions', 'Tasks and their dependencies', 'Add action'),
-  ('Habits', 'Habits', 'Recurring tasks', 'Add habit'),
-  ('Goal', 'Goals', 'Unknown dependencies', 'Add goal')
+{% for status, label, add_label in [
+  ('Free', 'Actions', 'Add action'),
+  ('Habits', 'Habits', 'Add habit'),
+  ('Goal', 'Goals', 'Add goal')
 ] %}
 <div class="kanban-column" data-status="{{ status }}">
   <div class="kanban-column-header">
-    <h4><span aria-hidden="true">{{ type_icons[status] }}</span> {{ label }}</h4>
-    <p class="kanban-column-desc">{{ description }}</p>
+    <h4>{{ icon(type_icons[status]) }}{{ label }}</h4>
     <button type="button" class="kanban-column-add" aria-label="{{ add_label }}" title="{{ add_label }}"
             onclick="openModal('{{ status }}')"><span aria-hidden="true">+</span></button>
   </div>

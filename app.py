@@ -10,7 +10,8 @@ from coach import (NOTE_TOOLS, coach_snapshot, coaching_enabled, initialize_coac
 from qwen_preferences import initialize_qwen_preferences, load_qwen_preferences
 from habits import make_habits_blueprint
 from transcription import transcription
-from models import (db, CATEGORY_PALETTE, Category, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache)
+from models import (db, CATEGORY_PALETTE, Category, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache,
+                    task_category)
 from task_tools import (TASK_CHAT_INSTRUCTIONS, TASK_SEARCH, TASK_WRITES, TASK_WRITE_NAMES, TaskActionError,
                         begin_task_write, checklist_titles, checklist_to_verify, check_completion_dependencies,
                         complete_task, connect_tasks,
@@ -807,6 +808,23 @@ def rename_category(category_id):
     return jsonify(name=category.name)
 
 
+@app.delete("/api/categories/<int:category_id>")
+def delete_category(category_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("name"), str):
+        return jsonify(error="Confirm the category name."), 400
+    begin_task_write()
+    category = db.session.get(Category, category_id)
+    if category is None:
+        return "", 204
+    if category.name != data["name"]:
+        return jsonify(error="This category changed. Reopen the task and try again."), 409
+    db.session.execute(task_category.delete().where(task_category.c.category_id == category.id))
+    db.session.delete(category)
+    db.session.commit()
+    return "", 204
+
+
 def categories_from_form(form, *, save_selection=True):
     names = {}
     if save_selection:
@@ -965,8 +983,8 @@ def undo_delete_task(task_id):
 @app.route("/task/<int:task_id>")
 def view_task(task_id):
     task = Task.query.get_or_404(task_id)
-    all_tasks = Task.query.filter_by(deleted=False).all()
-    return render_template("task_modal.html", task=task, all_tasks=all_tasks)
+    now = datetime.now()
+    return render_template("task_modal.html", task=task, now=now, urgent_cutoff=now + timedelta(hours=24))
 
 
 @app.route("/task/<int:task_id>/reschedule", methods=["POST"])

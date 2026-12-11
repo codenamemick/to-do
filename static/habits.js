@@ -2,10 +2,9 @@ const habitsUI = (() => {
   const view = document.getElementById('habits-view');
   const grid = document.getElementById('habits-grid');
   const status = document.getElementById('habits-status');
-  const mode = document.getElementById('habits-mode');
   const start = document.getElementById('habits-start');
   const end = document.getElementById('habits-end');
-  const latest = document.getElementById('habits-today');
+  const today = document.getElementById('habits-today');
   let pending;
 
   function showStatus(message) {
@@ -17,7 +16,7 @@ const habitsUI = (() => {
     pending?.abort();
     const request = new AbortController();
     pending = request;
-    const params = new URLSearchParams({mode: mode.value});
+    const params = new URLSearchParams();
     if (start.value) params.set('start', start.value);
     if (end.value) params.set('end', end.value);
     const defaultRange = !start.value && !end.value;
@@ -35,7 +34,6 @@ const habitsUI = (() => {
       const dates = grid.firstElementChild.dataset;
       start.value = dates.start;
       end.value = dates.end;
-      mode.querySelector('[value="legacy"]').disabled = dates.hasLegacy === '0';
       if (defaultRange) grid.scrollLeft = grid.scrollWidth;
       showStatus('');
     } catch (error) {
@@ -47,17 +45,15 @@ const habitsUI = (() => {
 
   function clearRange() {
     start.value = end.value = '';
-    latest.textContent = mode.value === 'legacy' ? 'Latest' : 'Today';
   }
 
-  function showLatest() {
+  function showToday() {
     clearRange();
     return show();
   }
 
   function openToday() {
     closeModal();
-    mode.value = 'current';
     clearRange();
     return showView('habits');
   }
@@ -112,10 +108,9 @@ const habitsUI = (() => {
       changeOutcome(button);
     }
   });
-  mode.addEventListener('change', showLatest);
   start.addEventListener('change', show);
   end.addEventListener('change', show);
-  latest.addEventListener('click', showLatest);
+  today.addEventListener('click', showToday);
   document.getElementById('habits-previous').addEventListener('click', () => shiftRange(-1));
   document.getElementById('habits-next').addEventListener('click', () => shiftRange(1));
   return {show, openToday};

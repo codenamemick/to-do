@@ -124,7 +124,6 @@
 
 button.habits-check { cursor: pointer; }
 button.habits-check:hover { border-color: #285743; }
-.habits-check.is-done { border-color: #87b29e; background: #dcefe5; }
 
 .habits-cell-actions, .habits-result {
   display: flex;

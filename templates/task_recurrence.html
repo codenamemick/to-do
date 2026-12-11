@@ -1,11 +1,11 @@
-{% macro recurrence_settings(task=none) %}
+{% macro recurrence_settings(task=none, compact=false) %}
 {% set enabled = task and task.recurring %}
 {% set frequency = (task.recurrence_frequency if task else none) or 'daily' %}
 {% set end_type = (task.recurrence_end_type if task else none) or 'never' %}
 {% set weekdays = (task.recurrence_days or '').split(',') if task else [] %}
 <input type="hidden" name="recurrence_settings_present" value="1">
-<div class="side-field">
-  <label class="side-checkbox-compact">
+<div class="{{ 'task-modal-recurrence' if compact else 'side-field' }}">
+  <label{% if not compact %} class="side-checkbox-compact"{% endif %}>
     <span>Recurring</span>
     <input type="checkbox" name="recurring" onchange="syncRecurrence(this.form)" {% if enabled %}checked{% endif %}>
   </label>

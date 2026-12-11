@@ -1,0 +1,452 @@
+:root {
+  --blueprint-canvas: #f0f5ff;
+  --blueprint-surface: #f9fbff;
+  --blueprint-column: #e8effa;
+  --blueprint-header: #dce7f9;
+  --blueprint-border: #cbd8ed;
+  --blueprint-control: #c4d2eb;
+  --blueprint-text: #16264a;
+  --blueprint-muted: #435574;
+  --blueprint-blue: #2452d7;
+  --dag-free-surface: #f9fbff;
+  --dag-goal-surface: #dce7ff;
+}
+
+:is(.app-header, .view-navigation, .task-views, .ai-sidebar, .modal) {
+  --app-font: "Avenir Next", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--blueprint-text);
+}
+
+.app-header {
+  gap: 10px;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: 9px 20px;
+  border-color: var(--blueprint-control);
+  background: var(--blueprint-surface);
+}
+
+.task-header-controls {
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+:is(#navigation-toggle, #ai-toggle, #task-search-input) {
+  box-sizing: border-box;
+  min-height: 36px;
+  border: 1px solid var(--blueprint-control);
+  border-radius: 5px;
+  background: var(--blueprint-surface);
+  color: var(--blueprint-text);
+}
+
+#task-search-input {
+  width: 240px;
+  padding: 7px 10px 7px 32px;
+  font-size: 13px;
+}
+
+.task-search-icon {
+  position: absolute;
+  display: block;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--blueprint-muted);
+  pointer-events: none;
+}
+
+#main-add-button {
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 5px;
+  background: var(--blueprint-blue);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+#main-add-button:hover {
+  background: #1d46bf;
+}
+
+#ai-toggle {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--blueprint-blue);
+}
+
+:is(#navigation-toggle:hover, #ai-toggle:hover, #ai-toggle[aria-expanded="true"]) {
+  background: #e7efff;
+}
+
+.view-navigation {
+  padding: 16px 10px;
+  background: #e8effc;
+  border-color: var(--blueprint-border);
+}
+
+.view-navigation .btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 5px;
+  color: var(--blueprint-muted);
+}
+
+.app-icon {
+  display: block;
+  flex: none;
+}
+
+.view-navigation :is(.btn:hover, [aria-current="page"]) {
+  background: #dce7ff;
+  color: #20428e;
+}
+
+.view-navigation [aria-current="page"] {
+  box-shadow: inset 3px 0 #547cdb;
+  font-weight: 650;
+}
+
+.task-views {
+  padding: 14px 18px 16px;
+  background: var(--blueprint-canvas);
+}
+
+.task-filter-bar {
+  margin-bottom: 13px;
+}
+
+.task-filter summary,
+select.task-filter,
+#edge-filter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  min-height: 33px;
+  padding: 6px 10px;
+  border-color: var(--blueprint-control);
+  border-radius: 5px;
+  background-color: var(--blueprint-surface);
+  color: var(--blueprint-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+select.task-filter[hidden] {
+  display: none;
+}
+
+.task-filter summary {
+  list-style: none;
+}
+
+.task-filter summary::-webkit-details-marker {
+  display: none;
+}
+
+.task-filter summary::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: -3px 1px 0 0;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.task-filter[open] summary::after {
+  margin-top: 2px;
+  transform: rotate(225deg);
+}
+
+:is(select.task-filter, #edge-filter) {
+  appearance: none;
+  padding-right: 27px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23435574' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  background-size: 8px 5px;
+}
+
+:is(.task-filter summary:hover, .task-filter[open] summary, select.task-filter:hover, #edge-filter:hover) {
+  background-color: #e6eeff;
+  color: var(--blueprint-text);
+}
+
+:is(.app-header, .view-navigation, .task-views, .ai-sidebar, .modal) :focus-visible {
+  outline: 2px solid #547cdb;
+  outline-offset: 2px;
+}
+
+#kanban-inner {
+  display: flex;
+  gap: 14px;
+  height: 100%;
+  min-width: max-content;
+}
+
+#kanban-inner > .kanban-column {
+  min-width: 208px;
+  background: var(--blueprint-column);
+  border-color: var(--blueprint-border);
+  border-radius: 6px;
+}
+
+.kanban-column-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 47px;
+  box-sizing: border-box;
+  padding: 7px 10px 7px 13px;
+  background: var(--blueprint-header);
+  border-color: var(--blueprint-border);
+  text-align: left;
+}
+
+.kanban-column-header h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  color: var(--blueprint-text);
+  font: 650 15px/1.25 "SF Mono", Menlo, Consolas, monospace;
+}
+
+.kanban-column-add {
+  position: static;
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--blueprint-control);
+  color: var(--blueprint-muted);
+}
+
+.kanban-column-add:hover,
+.kanban-column.drag-over .kanban-column-body {
+  background: #dce7ff;
+}
+
+.kanban-column-body {
+  padding: 8px;
+  scrollbar-color: #9fb2d5 transparent;
+  scrollbar-width: thin;
+}
+
+.kanban-column li {
+  position: relative;
+  margin-bottom: 7px;
+  min-height: 54px;
+  box-sizing: border-box;
+  padding: 8px 9px;
+  gap: 4px;
+  background: #fdfdff;
+  border-color: var(--blueprint-border);
+  border-radius: 5px;
+  box-shadow: none;
+  line-height: 1.35;
+}
+
+.kanban-column li:hover {
+  border-color: #8fa8cb;
+}
+
+.kanban-column li .task-title {
+  color: var(--blueprint-text);
+  font-weight: 650;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kanban-column li[data-task-id] .kanban-card-labels {
+  padding-right: 22px;
+  min-height: 16px;
+}
+
+.kanban-card-footer {
+  position: absolute;
+  right: 7px;
+  bottom: 4px;
+}
+
+.complete-btn {
+  width: 15px;
+  height: 15px;
+  border: 1px solid #8194b6;
+}
+
+.complete-btn:hover {
+  background: #dce7ff;
+}
+
+.kanban-card-labels .task-label {
+  background: #e7eef9;
+  color: #3d5071;
+}
+
+.kanban-card-labels .label-due-soon {
+  background: #ffead0;
+  color: #82430b;
+}
+
+.kanban-card-labels .label-overdue {
+  background: #fce4e8;
+  color: #9c2341;
+}
+
+@media (max-width: 700px) {
+  .app-header {
+    padding: 7px 10px;
+  }
+
+  #ai-toggle {
+    margin-left: auto;
+  }
+
+  .task-views {
+    padding: 10px;
+  }
+}
+
+.relationship-heading, .relationship-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kanban-column-header .app-icon {
+  color: var(--blueprint-blue);
+}
+
+.btn-primary {
+  background: var(--blueprint-blue);
+  color: #fff;
+  border-radius: 5px;
+}
+
+.btn-primary:hover {
+  background: #1d46bf;
+}
+
+:is(.task-views, .ai-sidebar, .modal) .btn-secondary {
+  background: var(--blueprint-surface);
+  color: var(--blueprint-muted);
+  border: 1px solid var(--blueprint-control);
+  border-radius: 5px;
+}
+
+:is(.task-views, .ai-sidebar, .modal) .btn-secondary:hover {
+  background: #e6eeff;
+}
+
+.task-filter-panel {
+  background: var(--blueprint-surface);
+  border-color: var(--blueprint-border);
+}
+
+:is(.dag-card-content, .kanban-column) .kanban-card-labels .relationship-count {
+  background: #e7eef9;
+  color: #3d5071;
+}
+
+#flowchart-container {
+  border-color: var(--blueprint-border);
+  background-color: var(--blueprint-canvas);
+  background-image: radial-gradient(circle, #d1ddef 0.7px, transparent 1px);
+}
+
+#habits-grid {
+  border: 1px solid var(--blueprint-border);
+  border-radius: 6px;
+  background: var(--blueprint-surface);
+}
+
+.habits-controls :is(input, select),
+.habits-cell-actions button {
+  border-color: var(--blueprint-control);
+  background: var(--blueprint-surface);
+  border-radius: 5px;
+}
+
+.habits-grid-table :is(th, td) {
+  border-color: var(--blueprint-border);
+  background: var(--blueprint-surface);
+}
+
+.habits-grid-table thead th {
+  background: var(--blueprint-header);
+}
+
+.habits-grid-table .habits-planned-cell {
+  background: #edf2fc;
+}
+
+.habits-grid-table .habits-today-cell {
+  background: #dce7ff;
+}
+
+#calendar {
+  --fc-border-color: var(--blueprint-border);
+}
+
+#calendar .fc-col-header-cell {
+  background: var(--blueprint-header);
+}
+
+#calendar .fc-daygrid-day {
+  background: var(--blueprint-surface);
+}
+
+#calendar .fc-daygrid-day:hover {
+  background: #e8effc;
+}
+
+#calendar .fc-daygrid-day.fc-day-today {
+  background: #dce7ff;
+}
+
+#calendar .fc-button-primary {
+  border-color: var(--blueprint-control);
+  background: var(--blueprint-surface);
+  color: var(--blueprint-text);
+}
+
+#calendar .fc-button-primary:is(:hover, .fc-button-active) {
+  border-color: #547cdb;
+  background: #dce7ff;
+  color: var(--blueprint-text);
+}
+
+.wiki-view {
+  padding: 0;
+}
+
+.wiki-panes {
+  border-color: var(--blueprint-border);
+  border-radius: 6px;
+  background: var(--blueprint-surface);
+}
+
+.wiki-browser {
+  border-color: var(--blueprint-border);
+  background: var(--blueprint-column);
+}
+
+.wiki-view input[type="text"], .wiki-editor textarea {
+  border-color: var(--blueprint-control);
+  border-radius: 5px;
+  background: #fdfdff;
+}
+
+.ai-sidebar, .ai-sidebar-header, .ai-composer {
+  border-color: var(--blueprint-border);
+  background: var(--blueprint-surface);
+}
+
+.ai-conversation {
+  background: var(--blueprint-canvas);
+}
