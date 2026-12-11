@@ -19,6 +19,7 @@
   const deletedChats = new Set();
   const activeKey = 'pmtool_active_qwen_chat';
   const reviewedKey = 'pmtool_applied_chat_actions';
+  const appliedDAGChanges = new Set();
   const reviewedTypes = ['task_lifecycle', 'dag_node_change', 'dag_edge_change'];
   let active;
   let menuAnchor = null;
@@ -153,8 +154,8 @@
       drafts.forEach(draft => links.append(button('Review draft · ' + draft.path, () => wikiUI.openDraft(draft))));
       choices.forEach(({action, key}) => {
         if (reviewedTypes.includes(action.type)) {
-          const label = action.label || 'Apply DAG change';
-          const alreadyApplied = reviewedActions().includes(key);
+          const label = action.label || 'Apply temporary DAG change';
+          const alreadyApplied = wasApplied(action, key);
           const apply = button(alreadyApplied ? 'Applied' : label, () => applyReviewedAction(action, key, apply));
           apply.disabled = alreadyApplied;
           links.append(apply);
@@ -368,36 +369,26 @@
     calendarInstance?.refetchEvents();
   }
 
+  function wasApplied(action, key) {
+    return action.type === 'task_lifecycle' ? reviewedActions().includes(key) : appliedDAGChanges.has(key);
+  }
+
   async function applyReviewedAction(action, key, control) {
-    if (reviewedActions().includes(key)) return;
+    if (wasApplied(action, key)) return;
     control.disabled = true;
     try {
-      let url;
-      let method = 'POST';
-      let data;
       if (action.type === 'task_lifecycle') {
         const endpoints = {duplicate: 'duplicate', reopen: 'undo-complete', delete: 'quick-delete', restore: 'undo-delete'};
         const endpoint = endpoints[action.operation];
         if (!endpoint || !Number.isInteger(action.id)) return;
-        url = '/task/' + action.id + '/' + endpoint;
+        await request('/task/' + action.id + '/' + endpoint, {method: 'POST'});
+        localStorage.setItem(reviewedKey, JSON.stringify([...reviewedActions(), key].slice(-500)));
+        refreshTaskViews();
       } else {
-        const node = action.type === 'dag_node_change';
-        url = '/api/flowchart/' + (node ? 'node-position' : 'edge-customization');
-        if (action.reset) {
-          method = 'DELETE';
-          if (node) url += '/' + action.task_id;
-        }
-        data = node ? (action.reset ? undefined : {task_id: action.task_id, x: action.x, y: action.y}) : {
-          from_id: action.from_id, to_id: action.to_id,
-          ...Object.fromEntries(['source_port', 'target_port', 'waypoints'].filter(key => key in action).map(key => [key, action[key]])),
-        };
+        await applyTemporaryDAGChange(action);
+        appliedDAGChanges.add(key);
       }
-      await request(url, {method, ...(data ? {
-        headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data),
-      } : {})});
-      localStorage.setItem(reviewedKey, JSON.stringify([...reviewedActions(), key].slice(-500)));
       control.textContent = 'Applied';
-      refreshTaskViews();
     } catch (error) {
       control.disabled = false;
       active.status = error.message;

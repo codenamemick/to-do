@@ -1,108 +1,20 @@
-{% from 'task_categories.html' import category_chip %}
+{% from 'task_card_labels.html' import category_labels, task_labels, task_status_icons %}
 <script type="application/json" class="kanban-goal-options">{{ goal_options | default([]) | tojson }}</script>
 <script type="application/json" class="kanban-category-options">{{ category_options | default([]) | tojson }}</script>
 
 {% set type_icons = {'Free': '📝', 'Habits': '🔁', 'Goal': '🎯'} %}
 
-{% macro category_labels(task) %}
-  {% for category in task.categories %}
-    {{ category_chip(category.name, category.chip_colors, true) }}
-  {% endfor %}
-{% endmacro %}
-
-{% macro deadline_distance(seconds) -%}
-  {%- set minutes = ((seconds | abs) // 60) | int -%}
-  {%- if minutes >= 1440 -%}
-    {{ minutes // 1440 }}d{% if (minutes % 1440) // 60 %} {{ (minutes % 1440) // 60 }}h{% endif %}
-  {%- elif minutes >= 60 -%}
-    {{ minutes // 60 }}h{% if minutes % 60 %} {{ minutes % 60 }}m{% endif %}
-  {%- elif minutes -%}
-    {{ minutes }}m
-  {%- else -%}
-    under 1m
-  {%- endif -%}
-{%- endmacro %}
-
-{% macro task_labels(task) %}
-  <div class="kanban-card-labels">
-    {{ category_labels(task) }}
-
-    {% set upstream = task.get_upstream_count() %}
-    {% set downstream = task.get_downstream_count() %}
-    {% if upstream > 0 %}
-      <span class="task-label label-dependencies">⬅️ {{ upstream }}</span>
-    {% endif %}
-    {% if downstream > 0 %}
-      <span class="task-label label-dependents">➡️ {{ downstream }}</span>
-    {% endif %}
-
-
-    {% if task.scheduled_datetime %}
-      {% set now = namespace(dt=task.scheduled_datetime.now()) %}
-      {% set delta_days = (task.scheduled_datetime.date() - now.dt.date()).days %}
-      {% set day = task.scheduled_datetime.day %}
-      {% set suffix =
-          'th' if 11 <= day <= 13 else
-          'st' if day % 10 == 1 else
-          'nd' if day % 10 == 2 else
-          'rd' if day % 10 == 3 else
-          'th'
-      %}
-
-      <span class="task-label label-scheduled">
-        {% if not task.fixed_time %}🗓️{% endif %}
-        {% if delta_days == 0 %}
-          Today {{ task.scheduled_datetime.strftime('%-I:%M%p') }}
-        {% elif delta_days == 1 %}
-          Tomorrow {{ task.scheduled_datetime.strftime('%-I:%M%p') }}
-        {% elif 1 < delta_days <= 6 %}
-          {{ task.scheduled_datetime.strftime('%a %-I%p') }}
-        {% else %}
-          {{ task.scheduled_datetime.strftime('%b') }} {{ day }}{{ suffix }}
-          {{ task.scheduled_datetime.strftime('%-I%p') }}
-        {% endif %}
-      </span>
-    {% endif %}
-
-
-    {% if task.deadline %}
-      {% set delta = (task.deadline - kanban_now).total_seconds() %}
-      {% if task.status == 'Complete' %}
-        <span class="task-label label-deadline">Due {{ task.deadline.strftime('%b %d') }}</span>
-      {% elif delta < 0 %}
-        <span class="task-label label-overdue">❗ Overdue by {{ deadline_distance(delta) }}</span>
-      {% elif task.deadline <= urgent_cutoff %}
-        <span class="task-label label-due-soon">⚠️ Due in {{ deadline_distance(delta) }}</span>
-      {% elif delta < 604800 %}
-        <span class="task-label label-deadline">Due {{ (delta // 86400)|int }}d</span>
-      {% else %}
-        <span class="task-label label-deadline">{{ task.deadline.strftime('%b %d') }}</span>
-      {% endif %}
-    {% endif %}
-
-  </div>
-{% endmacro %}
-
 {% macro task_card(task, completion) %}
   <li data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})"
     {% if task.status in ('Free', 'Blocked') %}draggable="true" data-source-status="{{ task.status }}"{% endif %}>
     <div class="kanban-card-header">
-      {% if task.fixed_time %}
-      <span role="img" aria-label="Event" title="Event">📅</span>
-      {% endif %}
-      {% if task.status == 'Blocked' %}
-      <span role="img" aria-label="Blocked" title="Blocked">🚫</span>
-      {% elif task.status == 'Awaiting' %}
-      <span role="img" aria-label="Awaiting someone else" title="Awaiting someone else">⏳</span>
-      {% elif task.status == 'Complete' and completion == 'all' %}
-      <span role="img" aria-label="Completed" title="Completed">✅</span>
-      {% endif %}
+      {{ task_status_icons(task, completion) }}
       <span class="task-title">{{ task.title }}</span>
       {% if task.status != 'Complete' %}
       <button class="complete-btn" onclick="event.stopPropagation(); quickComplete({{ task.id }})" title="Mark complete"></button>
       {% endif %}
     </div>
-    {{ task_labels(task) }}
+    {{ task_labels(task, kanban_now, urgent_cutoff) }}
     <div class="kanban-card-footer">
       <button class="delete-btn" onclick="event.stopPropagation(); quickDelete({{ task.id }})" title="Delete">🗑</button>
     </div>

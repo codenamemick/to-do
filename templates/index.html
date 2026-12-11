@@ -1059,6 +1059,32 @@
       stroke-dasharray: 4,3;
       pointer-events: none;
     }
+    .dag-card-content {
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 5px;
+      min-height: 70px;
+      padding: 9px 11px;
+      color: #20252d;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .dag-card-content .task-title {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .dag-card-content .kanban-card-labels:not(:has(span)) {
+      display: none;
+    }
+    .dag-card-measure {
+      position: fixed;
+      top: 0;
+      left: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
     .node-connector {
       opacity: 0;
       transition: opacity 0.2s;
@@ -1072,21 +1098,17 @@
     .edge-preview {
       pointer-events: none;
     }
-    .port-handle {
-      transition: fill 0.15s;
-    }
-    .port-handle:hover {
-      fill: #64b5f6 !important;
-    }
     .edge-selected {
       filter: drop-shadow(0 0 3px rgba(33, 150, 243, 0.5));
     }
-    .segment-handle {
-      transition: r 0.15s, fill 0.15s;
+    .bend-handle {
+      fill: #fff;
+      stroke: #2196f3;
+      stroke-width: 2;
+      cursor: move;
     }
-    .segment-handle:hover {
-      r: 8;
-      fill: #e3f2fd !important;
+    .bend-handle:hover {
+      fill: #e3f2fd;
     }
 
     .graph-zoom-controls {
@@ -2224,6 +2246,7 @@
             <option value="all">All</option>
           </select>
         </div>
+        <button type="button" class="btn btn-secondary" onclick="resetFlowchartLayout()">Reset layout</button>
         <div id="redundant-edge-legend" class="graph-legend" style="display:none;">
           <div style="width:20px; height:3px; background:#c62828;"></div>
           <span>Redundant</span>
@@ -2432,6 +2455,8 @@
   let flowchartG = null;
   let flowchartNodes = [];
   let flowchartEdges = [];
+  const temporaryNodePositions = new Map();
+  const temporaryEdgeRoutes = new Map();
   let flowchartCommandDown = false;
 
   // Some mouse wheel events omit the modifier flag even while Command is held.
@@ -2907,11 +2932,7 @@
         container.replaceChildren();
         initFlowchart();
       } else {
-        calculateFlowchartLayout();
-        flowchartEdges.forEach(edge => cleanupWaypoints(edge));
-        flowchartG.selectAll('g.edges, g.nodes, .alignment-guide').remove();
-        renderFlowchartEdges(flowchartG.append('g').attr('class', 'edges'));
-        renderFlowchartNodes(flowchartG.append('g').attr('class', 'nodes'));
+        drawFlowchartLayout();
       }
 
       if (refit) fitFlowchart();
@@ -2926,7 +2947,7 @@
     const container = document.getElementById('flowchart-container');
     const width = container.clientWidth;
     const height = container.clientHeight;
-    const interactiveElements = '.node, .edge-hitarea, .port-handle, .waypoint-handle, .segment-handle, .node-connector';
+    const interactiveElements = '.node, .edge-hitarea, .bend-handle, .node-connector';
 
     // Clear any existing content (except instructions)
     d3.select('#flowchart-container svg').remove();
@@ -2950,8 +2971,8 @@
         clearNodeSelection();
         // Reset edge styles
         flowchartG.selectAll('path.edge')
-          .attr('stroke', d => d.redundant ? '#c62828' : '#555')
-          .attr('stroke-width', 3);
+          .attr('stroke', edgeColor)
+          .attr('stroke-width', 2);
         // Reset node styles
         flowchartG.selectAll('g.node rect')
           .attr('stroke', d => {
@@ -3112,27 +3133,7 @@
       .attr('d', 'M 0,-3 L 7,0 L 0,3 Z')
       .attr('fill', '#c62828');
 
-    // Calculate initial layout (hierarchical)
-    calculateFlowchartLayout();
-
-    // Clean up any redundant waypoints in all edges and save
-    flowchartEdges.forEach(edge => {
-      const originalLength = edge.waypoints ? edge.waypoints.length : 0;
-      cleanupWaypoints(edge);
-      const newLength = edge.waypoints ? edge.waypoints.length : 0;
-      // Save if waypoints were cleaned up
-      if (originalLength !== newLength && !taskFilters.query()) {
-        saveEdgeCustomization(edge);
-      }
-    });
-
-    // Draw edges
-    const edgesGroup = flowchartG.append('g').attr('class', 'edges');
-    renderFlowchartEdges(edgesGroup);
-
-    // Draw nodes
-    const nodesGroup = flowchartG.append('g').attr('class', 'nodes');
-    renderFlowchartNodes(nodesGroup);
+    drawFlowchartLayout();
 
     const centerX = d3.mean(flowchartNodes, node => node.x);
     const centerY = d3.mean(flowchartNodes, node => node.y);
@@ -3142,487 +3143,115 @@
     flowchartSvg.call(flowchartZoom.transform, d3.zoomIdentity.translate(x, y).scale(scale));
   }
 
-  function calculateFlowchartLayout() {
-    const nodeWidth = 220;
-    const nodeHeight = 70; // Taller for text wrapping
-    const levelSpacing = 200; // More space for edge routing
-    const nodeSpacing = 100;
-    const treeSpacing = 250; // Extra space between separate trees
+  function edgeKey(from, to) {
+    return `${from}:${to}`;
+  }
 
-    // Build adjacency for topological levels
-    const nodeMap = {};
-    flowchartData.nodes.forEach(n => {
-      nodeMap[n.id] = { ...n, level: 0, children: [], parents: [], treeId: null };
+  function measureFlowchartNodes(nodes) {
+    const probe = document.createElement('div');
+    probe.className = 'dag-card-measure';
+    probe.style.width = dagLayout.nodeWidth + 'px';
+    probe.innerHTML = nodes.map(node => node.card_html).join('');
+    document.body.append(probe);
+    const measured = nodes.map((node, index) => ({
+      ...node, height: Math.ceil(probe.children[index].getBoundingClientRect().height),
+    }));
+    probe.remove();
+    return measured;
+  }
+
+  function drawFlowchartLayout() {
+    deselectEdge();
+    highlightedNodeId = null;
+    const {nodes, edges} = dagLayout.arrange({
+      ...flowchartData, nodes: measureFlowchartNodes(flowchartData.nodes),
     });
-
-    flowchartData.edges.forEach(e => {
-      if (nodeMap[e.from] && nodeMap[e.to]) {
-        nodeMap[e.from].children.push(e.to);
-        nodeMap[e.to].parents.push(e.from);
-      }
-    });
-
-    const nodes = Object.values(nodeMap);
-
-    // Find separate trees using connected components
-    let treeId = 0;
-    const visited = new Set();
-
-    function markTree(node, id) {
-      if (visited.has(node.id)) return;
-      visited.add(node.id);
-      node.treeId = id;
-      // Traverse both directions to find all connected nodes
-      node.children.forEach(childId => {
-        if (nodeMap[childId]) markTree(nodeMap[childId], id);
-      });
-      node.parents.forEach(parentId => {
-        if (nodeMap[parentId]) markTree(nodeMap[parentId], id);
-      });
-    }
-
-    nodes.forEach(node => {
-      if (!visited.has(node.id)) {
-        markTree(node, treeId);
-        treeId++;
-      }
-    });
-
-    // Group nodes by tree
-    const trees = {};
-    nodes.forEach(n => {
-      if (!trees[n.treeId]) trees[n.treeId] = [];
-      trees[n.treeId].push(n);
-    });
-
-    // Calculate levels within each tree
-    function calculateLevelsForTree(treeNodes) {
-      const treeNodeMap = {};
-      treeNodes.forEach(n => {
-        n.level = 0;
-        treeNodeMap[n.id] = n;
-      });
-
-      // Find leaf nodes (nodes with no children in the tree, or Goal nodes)
-      const leaves = treeNodes.filter(n => {
-        const childrenInTree = n.children.filter(cid => treeNodeMap[cid]);
-        return childrenInTree.length === 0 || n.status === 'Goal';
-      });
-
-      // BFS from leaves going up (to parents)
-      function setLevelUp(node, level) {
-        if (level > node.level) {
-          node.level = level;
-        }
-        node.parents.forEach(parentId => {
-          if (treeNodeMap[parentId]) {
-            setLevelUp(treeNodeMap[parentId], level + 1);
-          }
-        });
-      }
-
-      leaves.forEach(leaf => setLevelUp(leaf, 0));
-    }
-
-    Object.values(trees).forEach(treeNodes => {
-      calculateLevelsForTree(treeNodes);
-    });
-
-    // Calculate bounds for each tree and position them
-    const treeBounds = {};
-    let currentTreeX = 0;
-
-    // Sort trees by size (largest first)
-    const sortedTreeIds = Object.keys(trees).sort((a, b) => trees[b].length - trees[a].length);
-
-    sortedTreeIds.forEach(tid => {
-      const treeNodes = trees[tid];
-
-      // Group by level within this tree
-      const levels = {};
-      let maxLevel = 0;
-      treeNodes.forEach(n => {
-        if (!levels[n.level]) levels[n.level] = [];
-        levels[n.level].push(n);
-        maxLevel = Math.max(maxLevel, n.level);
-      });
-
-      // Calculate tree width needed
-      let treeWidth = 0;
-      Object.values(levels).forEach(levelNodes => {
-        const levelWidth = levelNodes.length * (nodeWidth + nodeSpacing);
-        treeWidth = Math.max(treeWidth, levelWidth);
-      });
-
-      // Initial positioning: simple left-to-right at each level
-      Object.keys(levels).forEach(level => {
-        const levelNodes = levels[level];
-        const levelWidth = levelNodes.length * nodeWidth + (levelNodes.length - 1) * nodeSpacing;
-        const startX = currentTreeX + (treeWidth - levelWidth) / 2;
-
-        levelNodes.forEach((node, i) => {
-          node.x = startX + i * (nodeWidth + nodeSpacing) + nodeWidth / 2;
-          node.y = parseInt(level) * levelSpacing;
-          node.width = nodeWidth;
-          node.height = nodeHeight;
-        });
-      });
-
-      // Multiple passes to improve layout
-      for (let pass = 0; pass < 3; pass++) {
-        // Pass 1: Center parents over their children (bottom-up)
-        for (let level = 1; level <= maxLevel; level++) {
-          const levelNodes = levels[level] || [];
-          levelNodes.forEach(node => {
-            const childrenInTree = node.children
-              .map(cid => nodeMap[cid])
-              .filter(c => c && c.treeId == tid);
-            if (childrenInTree.length > 0) {
-              const avgChildX = childrenInTree.reduce((sum, c) => sum + c.x, 0) / childrenInTree.length;
-              node.x = avgChildX;
-            }
-          });
-          // Fix overlaps at this level
-          resolveOverlaps(levelNodes, nodeWidth, nodeSpacing);
-        }
-
-        // Pass 2: Center children under their parents (top-down)
-        for (let level = maxLevel - 1; level >= 0; level--) {
-          const levelNodes = levels[level] || [];
-          levelNodes.forEach(node => {
-            const parentsInTree = node.parents
-              .map(pid => nodeMap[pid])
-              .filter(p => p && p.treeId == tid);
-            if (parentsInTree.length > 0 && node.children.filter(cid => nodeMap[cid] && nodeMap[cid].treeId == tid).length === 0) {
-              // Only adjust leaf-ish nodes
-              const avgParentX = parentsInTree.reduce((sum, p) => sum + p.x, 0) / parentsInTree.length;
-              node.x = avgParentX;
-            }
-          });
-          // Fix overlaps at this level
-          resolveOverlaps(levelNodes, nodeWidth, nodeSpacing);
-        }
-      }
-
-      // Final overlap resolution for all levels
-      Object.keys(levels).forEach(level => {
-        resolveOverlaps(levels[level], nodeWidth, nodeSpacing);
-      });
-
-      // Calculate actual tree bounds after positioning
-      let minX = Infinity, maxX = -Infinity;
-      treeNodes.forEach(n => {
-        minX = Math.min(minX, n.x - nodeWidth / 2);
-        maxX = Math.max(maxX, n.x + nodeWidth / 2);
-      });
-
-      treeBounds[tid] = { minX, maxX, width: maxX - minX };
-
-      // Shift tree to start at currentTreeX
-      const shiftX = currentTreeX - minX;
-      treeNodes.forEach(n => n.x += shiftX);
-
-      currentTreeX += (maxX - minX) + treeSpacing;
-    });
-
-    // Helper function to resolve overlaps at a level
-    function resolveOverlaps(levelNodes, nodeW, nodeS) {
-      if (levelNodes.length <= 1) return;
-
-      levelNodes.sort((a, b) => a.x - b.x);
-      const minDist = nodeW + nodeS;
-
-      // Calculate original center
-      const originalCenter = levelNodes.reduce((sum, n) => sum + n.x, 0) / levelNodes.length;
-
-      // Push nodes right to resolve overlaps
-      for (let i = 1; i < levelNodes.length; i++) {
-        const prev = levelNodes[i - 1];
-        const curr = levelNodes[i];
-        if (curr.x - prev.x < minDist) {
-          curr.x = prev.x + minDist;
-        }
-      }
-
-      // Recenter around original center point
-      const newCenter = levelNodes.reduce((sum, n) => sum + n.x, 0) / levelNodes.length;
-      const shiftBack = originalCenter - newCenter;
-      levelNodes.forEach(n => n.x += shiftBack);
-    }
-
-    // Additional helper: resolve overlaps between different trees at the same Y level
-    function resolveTreeOverlaps(allNodes, nodeW, nodeS) {
-      // Group all nodes by their Y level
-      const levelMap = {};
-      allNodes.forEach(n => {
-        const yKey = Math.round(n.y);
-        if (!levelMap[yKey]) levelMap[yKey] = [];
-        levelMap[yKey].push(n);
-      });
-
-      // For each level, ensure no overlaps regardless of tree
-      Object.values(levelMap).forEach(levelNodes => {
-        if (levelNodes.length <= 1) return;
-
-        levelNodes.sort((a, b) => a.x - b.x);
-        const minDist = nodeW + nodeS;
-
-        for (let i = 1; i < levelNodes.length; i++) {
-          const prev = levelNodes[i - 1];
-          const curr = levelNodes[i];
-
-          // Only push if different trees are overlapping
-          if (prev.treeId !== curr.treeId && curr.x - prev.x < minDist) {
-            // Push the entire tree of the current node
-            const shiftAmount = minDist - (curr.x - prev.x);
-            allNodes.filter(n => n.treeId === curr.treeId).forEach(n => n.x += shiftAmount);
-          }
-        }
-      });
-    }
-
-    // Final pass: resolve any remaining overlaps between trees
-    resolveTreeOverlaps(nodes, nodeWidth, nodeSpacing);
-
-    // Center the entire graph
-    if (nodes.length > 0) {
-      const allX = nodes.map(n => n.x);
-      const minX = Math.min(...allX);
-      const maxX = Math.max(...allX);
-      const offsetX = (minX + maxX) / 2;
-      nodes.forEach(n => n.x -= offsetX);
-    }
-
     flowchartNodes = nodes;
-
-    // Apply custom positions from server (overrides auto-layout)
-    flowchartData.nodes.forEach(n => {
-      const node = nodeMap[n.id];
-      if (node && n.customX !== undefined && n.customY !== undefined) {
-        node.x = n.customX;
-        node.y = n.customY;
-        node.hasCustomPosition = true;
+    flowchartEdges = edges;
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const proposals = new Map();
+    for (const [id, point] of temporaryNodePositions) {
+      const node = byId.get(id);
+      if (node) proposals.set(node, point);
+    }
+    if (dagLayout.canPlace(nodes, proposals)) {
+      for (const [node, point] of proposals) Object.assign(node, point);
+    } else {
+      for (const [node, point] of proposals) {
+        if (!dagLayout.canPlace(nodes, new Map([[node, point]]))) continue;
+        Object.assign(node, point);
       }
-    });
+    }
+    for (const edge of edges) Object.assign(edge, temporaryEdgeRoutes.get(edgeKey(edge.from, edge.to)));
+    flowchartG.selectAll('g.edges, g.nodes, .alignment-guide').remove();
+    renderFlowchartEdges(flowchartG.append('g').attr('class', 'edges'));
+    renderFlowchartNodes(flowchartG.append('g').attr('class', 'nodes'));
+    applySelectionStyling();
+  }
 
-    flowchartEdges = flowchartData.edges.map(e => {
-      const src = nodeMap[e.from];
-      const tgt = nodeMap[e.to];
-      // Only keep edge customizations (ports/waypoints) if BOTH endpoints
-      // have custom positions — otherwise auto-layout may have shifted nodes,
-      // making stored absolute waypoints invalid
-      const keepCustomization = src && tgt && src.hasCustomPosition && tgt.hasCustomPosition;
-      return {
-        ...e,
-        source: src,
-        target: tgt,
-        redundant: e.redundant || false,
-        sourcePort: keepCustomization ? (e.sourcePort || null) : null,
-        targetPort: keepCustomization ? (e.targetPort || null) : null,
-        waypoints: keepCustomization ? (e.waypoints || []) : []
-      };
-    }).filter(e => e.source && e.target);
+  function visibleFlowchartEdges() {
+    return document.getElementById('edge-filter').value === 'all'
+      ? flowchartEdges
+      : flowchartEdges.filter(edge => !edge.redundant);
+  }
+
+  function edgeColor(edge) {
+    return edge.redundant ? '#c62828' : '#555';
   }
 
   function renderFlowchartEdges(group) {
-    // Pre-calculate optimal connection points for all edges
-    calculateEdgeRoutes();
-
-    const filter = document.getElementById('edge-filter').value;
-    const edgesToRender = filter === 'transitive'
-      ? flowchartEdges.filter(e => !e.redundant)
-      : flowchartEdges;
-
-    // Add invisible wider hit area for easier edge clicking
-    group.selectAll('path.edge-hitarea')
-      .data(edgesToRender)
-      .enter()
-      .append('path')
-      .attr('class', 'edge-hitarea')
-      .attr('d', d => getOrthogonalPath(d))
-      .attr('stroke', 'rgba(0,0,0,0.001)')  // Nearly invisible but captures events
-      .attr('stroke-width', 20)
-      .attr('fill', 'none')
-      .attr('stroke-linecap', 'round')
-      .style('cursor', 'pointer')
-      .style('pointer-events', 'stroke')  // Explicitly capture pointer events on stroke
-      .on('click', (event, d) => {
-        event.stopPropagation();
-        event.preventDefault();
-        onEdgeClick(d);
-      });
-
-    // Visible edge
+    const edges = visibleFlowchartEdges();
+    dagLayout.route(flowchartNodes, edges);
     group.selectAll('path.edge')
-      .data(edgesToRender)
-      .enter()
-      .append('path')
+      .data(edges).join('path')
       .attr('class', 'edge')
-      .attr('d', d => getOrthogonalPath(d))
-      .attr('stroke', d => d.redundant ? '#c62828' : '#555')
-      .attr('stroke-width', 3)
+      .attr('d', edge => edge.path)
+      .attr('stroke', edgeColor)
+      .attr('stroke-width', 2)
+      .attr('stroke-linejoin', 'round')
+      .attr('stroke-dasharray', edge => edge.target.status === 'Goal' ? '6,4' : null)
+      .attr('marker-end', edge => edge.redundant ? 'url(#arrowhead-red)' : 'url(#arrowhead)')
       .attr('fill', 'none')
-      .attr('stroke-dasharray', d => d.target.status === 'Goal' ? '6,4' : 'none')
-      .attr('marker-end', d => d.redundant ? 'url(#arrowhead-red)' : 'url(#arrowhead)')
-      .style('pointer-events', 'none');  // Let hitarea handle events
+      .style('pointer-events', 'none');
+
+    const hitAreas = group.selectAll('path.edge-hitarea')
+      .data(edges).join('path')
+      .attr('class', 'edge-hitarea')
+      .attr('d', edge => edge.path)
+      .attr('stroke', 'transparent')
+      .attr('stroke-width', 12)
+      .attr('fill', 'none')
+      .style('cursor', 'pointer')
+      .style('pointer-events', 'stroke')
+      .on('click', (event, edge) => {
+        event.stopPropagation();
+        if (selectedEdge === edge) deselectEdge();
+        else selectEdge(edge);
+      });
+    hitAreas.selectAll('title').data(edge => [edge]).join('title')
+      .text(edge => `${edge.source.label} → ${edge.target.label}`);
+    document.getElementById('redundant-edge-legend').style.display =
+      document.getElementById('edge-filter').value === 'all' ? 'flex' : 'none';
   }
 
   function applyEdgeFilter() {
     if (!flowchartG) return;
-    // Re-render edges with the new filter
-    const edgesGroup = flowchartG.select('g.edges');
-    edgesGroup.selectAll('path.edge').remove();
-    edgesGroup.selectAll('path.edge-hitarea').remove();
-
-    calculateEdgeRoutes();
-
-    const filter = document.getElementById('edge-filter').value;
-    const edgesToRender = filter === 'transitive'
-      ? flowchartEdges.filter(e => !e.redundant)
-      : flowchartEdges;
-
-    // Show/hide redundant edge legend
-    const redundantLegend = document.getElementById('redundant-edge-legend');
-    if (redundantLegend) {
-      redundantLegend.style.display = filter === 'all' ? 'flex' : 'none';
-    }
-
-    // Add invisible wider hit area for easier edge clicking
-    edgesGroup.selectAll('path.edge-hitarea')
-      .data(edgesToRender)
-      .enter()
-      .append('path')
-      .attr('class', 'edge-hitarea')
-      .attr('d', d => getOrthogonalPath(d))
-      .attr('stroke', 'rgba(0,0,0,0.001)')  // Nearly invisible but captures events
-      .attr('stroke-width', 20)
-      .attr('fill', 'none')
-      .attr('stroke-linecap', 'round')
-      .style('cursor', 'pointer')
-      .style('pointer-events', 'stroke')  // Explicitly capture pointer events on stroke
-      .on('click', (event, d) => {
-        event.stopPropagation();
-        event.preventDefault();
-        onEdgeClick(d);
-      });
-
-    // Visible edge
-    edgesGroup.selectAll('path.edge')
-      .data(edgesToRender)
-      .enter()
-      .append('path')
-      .attr('class', 'edge')
-      .attr('d', d => getOrthogonalPath(d))
-      .attr('stroke', d => d.redundant ? '#c62828' : '#555')
-      .attr('stroke-width', 3)
-      .attr('fill', 'none')
-      .attr('stroke-dasharray', d => d.target.status === 'Goal' ? '6,4' : 'none')
-      .attr('marker-end', d => d.redundant ? 'url(#arrowhead-red)' : 'url(#arrowhead)')
-      .style('pointer-events', 'none');
-
-    // Reset any highlighting and selection
-    highlightedNodeId = null;
     deselectEdge();
+    if (highlightedNodeId !== null) highlightNodeEdges(highlightedNodeId);
+    renderFlowchartEdges(flowchartG.select('g.edges'));
   }
 
-  function calculateEdgeRoutes() {
-    // For each edge, use custom ports if set, otherwise default to top/bottom
-    flowchartEdges.forEach(edge => {
-      if (!edge.sourcePort) edge.sourcePort = 'top';
-      if (!edge.targetPort) edge.targetPort = 'bottom';
-    });
-
-    // Assign stagger offsets for edges sharing the same target to prevent overlap
-    const edgesByTarget = {};
-    flowchartEdges.forEach(edge => {
-      const key = edge.target.id;
-      if (!edgesByTarget[key]) edgesByTarget[key] = [];
-      edgesByTarget[key].push(edge);
-    });
-
-    // Sort edges by source X position and assign offsets
-    Object.values(edgesByTarget).forEach(edges => {
-      if (edges.length > 1) {
-        // Sort by source X position (left to right)
-        edges.sort((a, b) => a.source.x - b.source.x);
-        edges.forEach((edge, i) => {
-          edge.staggerIndex = i;
-          edge.staggerTotal = edges.length;
-        });
-      } else {
-        edges[0].staggerIndex = 0;
-        edges[0].staggerTotal = 1;
-      }
-    });
+  let edgeRedraw = null;
+  function redrawEdgePaths() {
+    if (edgeRedraw !== null) cancelAnimationFrame(edgeRedraw);
+    edgeRedraw = null;
+    if (!flowchartG) return;
+    dagLayout.route(flowchartNodes, visibleFlowchartEdges());
+    flowchartG.selectAll('path.edge, path.edge-hitarea').attr('d', edge => edge.path);
   }
 
-  function getPortPosition(node, port) {
-    // Always return the exact center of each side
-    if (port === 'top') {
-      return { x: node.x, y: node.y - node.height / 2 };
-    } else if (port === 'bottom') {
-      return { x: node.x, y: node.y + node.height / 2 };
-    } else if (port === 'left') {
-      return { x: node.x - node.width / 2, y: node.y };
-    } else if (port === 'right') {
-      return { x: node.x + node.width / 2, y: node.y };
-    }
-    // Default to top center
-    return { x: node.x, y: node.y - node.height / 2 };
-  }
-
-  function getOrthogonalPath(d) {
-    // Ensure ports are set
-    if (!d.sourcePort) d.sourcePort = 'top';
-    if (!d.targetPort) d.targetPort = 'bottom';
-
-    const sPos = getPortPosition(d.source, d.sourcePort);
-    const tPos = getPortPosition(d.target, d.targetPort);
-
-    const sx = sPos.x, sy = sPos.y;
-    const tx = tPos.x, ty = tPos.y;
-
-    // If edge has custom waypoints, connect them with orthogonal segments
-    if (d.waypoints && d.waypoints.length > 0) {
-      let path = `M ${sx} ${sy}`;
-      let prevX = sx, prevY = sy;
-
-      d.waypoints.forEach(wp => {
-        // Add orthogonal connection: first horizontal, then vertical
-        // (or just straight if already aligned)
-        if (Math.abs(prevX - wp.x) < 3) {
-          // Vertically aligned, go straight
-          path += ` L ${wp.x} ${wp.y}`;
-        } else if (Math.abs(prevY - wp.y) < 3) {
-          // Horizontally aligned, go straight
-          path += ` L ${wp.x} ${wp.y}`;
-        } else {
-          // Need orthogonal routing: go horizontal first, then vertical
-          path += ` L ${wp.x} ${prevY} L ${wp.x} ${wp.y}`;
-        }
-        prevX = wp.x;
-        prevY = wp.y;
-      });
-
-      // Connect last waypoint to target
-      if (Math.abs(prevX - tx) < 3) {
-        path += ` L ${tx} ${ty}`;
-      } else if (Math.abs(prevY - ty) < 3) {
-        path += ` L ${tx} ${ty}`;
-      } else {
-        path += ` L ${tx} ${prevY} L ${tx} ${ty}`;
-      }
-      return path;
-    }
-
-    // Direct line if perfectly aligned
-    if (Math.abs(sx - tx) < 3) {
-      return `M ${sx} ${sy} L ${tx} ${ty}`;
-    }
-
-    // Orthogonal routing: vertical from source, horizontal, vertical to target
-    const midY = (sy + ty) / 2;
-    return `M ${sx} ${sy} L ${sx} ${midY} L ${tx} ${midY} L ${tx} ${ty}`;
+  function scheduleEdgeRedraw() {
+    if (edgeRedraw === null) edgeRedraw = requestAnimationFrame(redrawEdgePaths);
   }
 
   function renderFlowchartNodes(group) {
@@ -3659,58 +3288,12 @@
       })
       .attr('stroke-width', NODE_STROKE_WIDTH);
 
-    // Wrap the node label inside the pastel fill.
-    nodeGroups.each(function(d) {
-      const g = d3.select(this);
-      const text = d.label;
-      const maxWidth = d.width - 20; // Padding
-      const lineHeight = 18;
-      const fontSize = 14;
-
-      // Word wrap function
-      function wrapText(text, maxW) {
-        const words = text.split(/\s+/);
-        const lines = [];
-        let currentLine = '';
-
-        words.forEach(word => {
-          const testLine = currentLine ? currentLine + ' ' + word : word;
-          // Approximate width: ~8px per character at 14px font
-          const testWidth = testLine.length * 8;
-          if (testWidth > maxW && currentLine) {
-            lines.push(currentLine);
-            currentLine = word;
-          } else {
-            currentLine = testLine;
-          }
-        });
-        if (currentLine) lines.push(currentLine);
-
-        // Limit to 2 lines max
-        if (lines.length > 2) {
-          lines.length = 2;
-          lines[1] = lines[1].substring(0, lines[1].length - 3) + '...';
-        }
-        return lines;
-      }
-
-      const lines = wrapText(text, maxWidth);
-      const totalHeight = lines.length * lineHeight;
-      const startY = (d.height - totalHeight) / 2 + lineHeight / 2 + 2;
-
-      lines.forEach((line, i) => {
-        g.append('text')
-          .attr('x', d.width / 2)
-          .attr('y', startY + i * lineHeight)
-          .attr('text-anchor', 'middle')
-          .attr('dominant-baseline', 'middle')
-          .attr('fill', '#20252d')
-          .attr('font-size', fontSize + 'px')
-          .attr('font-weight', '500')
-          .attr('font-family', 'Inter, sans-serif')
-          .text(line);
-      });
-    });
+    nodeGroups.append('foreignObject')
+      .attr('width', node => node.width)
+      .attr('height', node => node.height)
+      .style('pointer-events', 'none')
+      .append('xhtml:div')
+      .html(node => node.card_html);
 
     // Add connector dots for edge creation (appear on hover)
     renderNodeConnectors(nodeGroups);
@@ -3773,50 +3356,25 @@
     }
   });
 
-  // Arrow keys to nudge selected/highlighted nodes on DAG view
-  let arrowSaveTimer = null;
-  document.addEventListener('keydown', (event) => {
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-    if (currentView !== 'flowchart') return;
-    const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  // Arrow keys nudge selected nodes within the current page.
+  document.addEventListener('keydown', event => {
+    const directions = {ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0]};
+    const direction = directions[event.key];
+    if (!direction || currentView !== 'flowchart') return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     if (document.getElementById('task-modal')?.style.display !== 'none') return;
     if (document.getElementById('modal')?.style.display !== 'none') return;
 
-    const ids = selectedNodeIds.size > 0
-      ? [...selectedNodeIds]
-      : (highlightedNodeId ? [highlightedNodeId] : []);
-    if (ids.length === 0) return;
+    const selected = flowchartNodes.filter(node => selectedNodeIds.size
+      ? selectedNodeIds.has(node.id)
+      : node.id === highlightedNodeId);
+    if (!selected.length) return;
 
     event.preventDefault();
     const step = event.shiftKey ? 50 : 10;
-    let dx = 0, dy = 0;
-    if (event.key === 'ArrowLeft')  dx = -step;
-    if (event.key === 'ArrowRight') dx = step;
-    if (event.key === 'ArrowUp')    dy = -step;
-    if (event.key === 'ArrowDown')  dy = step;
-
-    ids.forEach(id => {
-      const node = flowchartNodes.find(n => n.id === id);
-      if (!node) return;
-      node.x += dx;
-      node.y += dy;
-      node.hasCustomPosition = true;
-      // Update DOM position
-      flowchartG.selectAll('g.node')
-        .filter(d => d.id === id)
-        .attr('transform', `translate(${node.x - node.width/2}, ${node.y - node.height/2})`);
-      updateConnectedEdges(node);
-    });
-
-    // Debounce saving positions to avoid flooding the server on held keys
-    clearTimeout(arrowSaveTimer);
-    arrowSaveTimer = setTimeout(() => {
-      ids.forEach(id => {
-        const node = flowchartNodes.find(n => n.id === id);
-        if (node) saveNodePosition(node);
-      });
-    }, 400);
+    moveFlowchartNodes(new Map(selected.map(node => [node, {
+      x: node.x + direction[0] * step, y: node.y + direction[1] * step,
+    }])));
   });
 
   // Backspace to delete selected nodes or edge on DAG view
@@ -3876,18 +3434,14 @@
 
   function highlightNodeEdges(nodeId) {
     // Clear any edge selection first
-    if (selectedEdge) {
-      flowchartG.selectAll('.port-handle').remove();
-      flowchartG.selectAll('.segment-handle').remove();
-      selectedEdge = null;
-    }
+    deselectEdge();
 
     // If clicking the same node, toggle off
     if (highlightedNodeId === nodeId) {
       // Reset all edges to default colors (preserving redundant coloring)
       flowchartG.selectAll('path.edge')
-        .attr('stroke', d => d.redundant ? '#c62828' : '#555')
-        .attr('stroke-width', 3);
+        .attr('stroke', edgeColor)
+        .attr('stroke-width', 2);
       // Reset node highlight
       flowchartG.selectAll('g.node rect')
         .attr('stroke', d => {
@@ -3918,8 +3472,8 @@
 
     // Reset all edges first (preserving redundant coloring)
     flowchartG.selectAll('path.edge')
-      .attr('stroke', d => d.redundant ? '#c62828' : '#555')
-      .attr('stroke-width', 3);
+      .attr('stroke', edgeColor)
+      .attr('stroke-width', 2);
 
     // Highlight edges connected to this node (incoming or outgoing)
     // Redundant edges use darker red when highlighted, normal edges use blue
@@ -3930,107 +3484,59 @@
       .raise(); // Bring highlighted edges to front
   }
 
-  // --- Node Dragging with Snap-to-Grid ---
-
-  function onNodeDragStart(event, d) {
-    const isGroupDrag = selectedNodeIds.has(d.id) && selectedNodeIds.size > 1;
-
-    // Store initial positions for all nodes being dragged
-    const groupStartPositions = {};
-    if (isGroupDrag) {
-      flowchartNodes.forEach(n => {
-        if (selectedNodeIds.has(n.id)) {
-          groupStartPositions[n.id] = { x: n.x, y: n.y };
-        }
-      });
+  function moveFlowchartNodes(moves) {
+    if (!dagLayout.canPlace(flowchartNodes, moves)) return false;
+    for (const [node, point] of moves) {
+      Object.assign(node, point);
+      temporaryNodePositions.set(node.id, point);
     }
+    flowchartG.selectAll('g.node').filter(node => moves.has(node))
+      .attr('transform', node => `translate(${node.x - node.width / 2}, ${node.y - node.height / 2})`);
+    scheduleEdgeRedraw();
+    return true;
+  }
 
+  function onNodeDragStart(event, node) {
+    const moving = selectedNodeIds.has(node.id)
+      ? flowchartNodes.filter(item => selectedNodeIds.has(item.id))
+      : [node];
     dragState = {
-      startNodeX: d.x,
-      startNodeY: d.y,
-      startMouseX: event.x,
-      startMouseY: event.y,
-      node: d,
-      moved: false,
-      isGroupDrag,
-      groupStartPositions
+      mouseX: event.x, mouseY: event.y, moved: false,
+      positions: new Map(moving.map(item => [item, {x: item.x, y: item.y}])),
     };
     d3.select(this).style('cursor', 'grabbing').raise();
-    // Deselect any selected edge
     deselectEdge();
   }
 
-  function onNodeDrag(event, d) {
-    // Calculate how far mouse has moved from start
-    const mouseDx = event.x - dragState.startMouseX;
-    const mouseDy = event.y - dragState.startMouseY;
-
-    // Check if we've moved past threshold
-    if (Math.abs(mouseDx) > DRAG_THRESHOLD || Math.abs(mouseDy) > DRAG_THRESHOLD) {
-      dragState.moved = true;
-    }
-
+  function onNodeDrag(event, node) {
+    const dx = event.x - dragState.mouseX;
+    const dy = event.y - dragState.mouseY;
+    if (Math.hypot(dx, dy) > DRAG_THRESHOLD) dragState.moved = true;
     if (!dragState.moved) return;
-
-    if (dragState.isGroupDrag) {
-      // Move all selected nodes by the same delta
-      flowchartNodes.forEach(n => {
-        const startPos = dragState.groupStartPositions[n.id];
-        if (!startPos) return;
-        n.x = startPos.x + mouseDx;
-        n.y = startPos.y + mouseDy;
-      });
-
-      // Update all selected node positions in the DOM
-      flowchartG.selectAll('g.node')
-        .filter(n => selectedNodeIds.has(n.id))
-        .attr('transform', n => `translate(${n.x - n.width/2}, ${n.y - n.height/2})`);
-
-      // Update edges connected to any selected node
-      flowchartNodes.forEach(n => {
-        if (selectedNodeIds.has(n.id)) updateConnectedEdges(n);
-      });
-    } else {
-      // Single node drag with snap
-      const newX = dragState.startNodeX + mouseDx;
-      const newY = dragState.startNodeY + mouseDy;
-
-      const snapped = calculateSnapPosition(newX, newY, d);
-      d.x = snapped.x;
-      d.y = snapped.y;
-
-      d3.select(this).attr('transform', `translate(${d.x - d.width/2}, ${d.y - d.height/2})`);
-      updateConnectedEdges(d);
-      drawAlignmentGuides(snapped.guides);
+    const moves = new Map([...dragState.positions].map(([item, point]) => [
+      item, {x: point.x + dx, y: point.y + dy},
+    ]));
+    if (moves.size === 1) {
+      const {x, y} = moves.get(node);
+      const snapped = calculateSnapPosition(x, y, node);
+      if (moveFlowchartNodes(new Map([[node, {x: snapped.x, y: snapped.y}]]))) {
+        drawAlignmentGuides(snapped.guides);
+        return;
+      }
     }
+    drawAlignmentGuides([]);
+    moveFlowchartNodes(moves);
   }
 
-  function onNodeDragEnd(event, d) {
+  function onNodeDragEnd(event, node) {
     d3.select(this).style('cursor', 'grab');
-
-    // Remove alignment guides
-    flowchartG.selectAll('.alignment-guide').remove();
-
-    if (dragState && dragState.moved) {
-      if (dragState.isGroupDrag) {
-        // Save positions for all selected nodes
-        flowchartNodes.forEach(n => {
-          if (selectedNodeIds.has(n.id)) {
-            saveNodePosition(n);
-            n.hasCustomPosition = true;
-          }
-        });
-      } else {
-        saveNodePosition(d);
-        d.hasCustomPosition = true;
-      }
+    drawAlignmentGuides([]);
+    if (dragState.moved) {
+      redrawEdgePaths();
     } else {
-      // Was a click, not a drag - toggle edge highlighting
-      highlightNodeEdges(d.id);
-      // Set flag to prevent SVG click handler from firing right after
+      highlightNodeEdges(node.id);
       justFinishedNodeInteraction = true;
     }
-
     dragState = null;
   }
 
@@ -4094,760 +3600,74 @@
     });
   }
 
-  function updateConnectedEdges(node) {
-    // Update edges connected to this node
-    flowchartEdges.forEach(edge => {
-      const isSource = edge.source.id === node.id;
-      const isTarget = edge.target.id === node.id;
-
-      if (!isSource && !isTarget) return;
-
-      // Update the source/target coordinates
-      if (isSource) {
-        edge.source.x = node.x;
-        edge.source.y = node.y;
-      }
-      if (isTarget) {
-        edge.target.x = node.x;
-        edge.target.y = node.y;
-      }
-
-      // If edge has waypoints, adjust the nearest waypoint(s) to move with the node
-      if (edge.waypoints && edge.waypoints.length > 0) {
-        if (isSource) {
-          // Move the first waypoint's alignment coordinate with the source node
-          const sourcePos = getPortPosition(edge.source, edge.sourcePort);
-          const firstWp = edge.waypoints[0];
-          if (edge.sourcePort === 'top' || edge.sourcePort === 'bottom') {
-            // Vertical port - waypoint x should follow port x
-            firstWp.x = sourcePos.x;
-          } else {
-            // Horizontal port - waypoint y should follow port y
-            firstWp.y = sourcePos.y;
-          }
-        }
-
-        if (isTarget) {
-          // Move the last waypoint's alignment coordinate with the target node
-          const targetPos = getPortPosition(edge.target, edge.targetPort);
-          const lastWp = edge.waypoints[edge.waypoints.length - 1];
-          if (edge.targetPort === 'top' || edge.targetPort === 'bottom') {
-            // Vertical port - waypoint x should follow port x
-            lastWp.x = targetPos.x;
-          } else {
-            // Horizontal port - waypoint y should follow port y
-            lastWp.y = targetPos.y;
-          }
-        }
-      }
-    });
-
-    // Update edge paths for connected edges
-    flowchartG.selectAll('path.edge')
-      .filter(d => d.source.id === node.id || d.target.id === node.id)
-      .attr('d', d => getOrthogonalPath(d));
-    flowchartG.selectAll('path.edge-hitarea')
-      .filter(d => d.source.id === node.id || d.target.id === node.id)
-      .attr('d', d => getOrthogonalPath(d));
-
-    // Update handles if edge is selected and involves this node
-    if (selectedEdge && (selectedEdge.source.id === node.id || selectedEdge.target.id === node.id)) {
-      flowchartG.selectAll('.port-handle').remove();
-      flowchartG.selectAll('.segment-handle').remove();
-      renderPortHandles(selectedEdge.source, selectedEdge, true);
-      renderPortHandles(selectedEdge.target, selectedEdge, false);
-      renderSegmentHandles(selectedEdge);
-    }
-  }
-
-  function updateEdgePath(edge) {
-    // Update both visible edge and hitarea
-    const path = getOrthogonalPath(edge);
-    flowchartG.selectAll('path.edge')
-      .filter(d => d === edge)
-      .attr('d', path);
-    flowchartG.selectAll('path.edge-hitarea')
-      .filter(d => d === edge)
-      .attr('d', path);
-  }
-
-  async function saveNodePosition(node) {
-    await apiFetch('/api/flowchart/node-position', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ task_id: node.id, x: node.x, y: node.y })
-    });
-  }
-
-  // --- Edge Selection and Editing ---
-
-  function onEdgeClick(edge) {
-    // Note: SVG click handler is already blocked by stopPropagation on the hitarea
-
-    // Toggle edge selection
-    const isCurrentlySelected = selectedEdge &&
-      selectedEdge.source.id === edge.source.id &&
-      selectedEdge.target.id === edge.target.id;
-
-    if (isCurrentlySelected) {
-      deselectEdge();
-    } else {
-      selectEdge(edge);
-    }
-  }
-
   function deselectEdge() {
     if (!selectedEdge) return;
-
-    // Reset edge style
-    flowchartG.selectAll('path.edge')
-      .filter(d => d === selectedEdge)
-      .attr('stroke', d => d.redundant ? '#c62828' : '#555')
-      .attr('stroke-width', 3)
+    flowchartG.selectAll('path.edge').filter(edge => edge === selectedEdge)
+      .attr('stroke', edgeColor)
+      .attr('stroke-width', 2)
       .classed('edge-selected', false);
-
-    // Remove port handles and segment handles
-    flowchartG.selectAll('.port-handle').remove();
-    flowchartG.selectAll('.segment-handle').remove();
-
+    flowchartG.selectAll('.bend-handle').remove();
     selectedEdge = null;
   }
 
+  function rememberEdgeRoute(edge, route) {
+    Object.assign(edge, route);
+    temporaryEdgeRoutes.set(edgeKey(edge.from, edge.to), route);
+    scheduleEdgeRedraw();
+  }
+
   function selectEdge(edge) {
-    // Deselect previous
     deselectEdge();
-    highlightedNodeId = null;
-
+    if (highlightedNodeId !== null) highlightNodeEdges(highlightedNodeId);
     selectedEdge = edge;
-
-    // Highlight the edge
-    flowchartG.selectAll('path.edge')
-      .filter(d => d === edge)
-      .attr('stroke', '#2196f3')
-      .attr('stroke-width', 4)
-      .classed('edge-selected', true)
-      .raise();
-
-    // Clean up any redundant waypoints and save if changed
-    const originalWaypointsJson = JSON.stringify(edge.waypoints || []);
-    cleanupWaypoints(edge);
-    const cleanedWaypointsJson = JSON.stringify(edge.waypoints || []);
-    if (originalWaypointsJson !== cleanedWaypointsJson) {
-      updateEdgePath(edge);
-      saveEdgeCustomization(edge);
-    }
-
-    // Show port handles on source and target nodes
-    renderPortHandles(edge.source, edge, true);
-    renderPortHandles(edge.target, edge, false);
-
-    // Render segment handles (waypoint handles at midpoint of each segment)
-    renderSegmentHandles(edge);
-  }
-
-  // --- Port Handle Rendering ---
-
-  function renderPortHandles(node, edge, isSource) {
-    const ports = ['top', 'bottom', 'left', 'right'];
-    const activePort = isSource ? edge.sourcePort : edge.targetPort;
-
-    ports.forEach(port => {
-      const pos = getPortPosition(node, port);
-      const isActive = port === activePort;
-
-      flowchartG.append('circle')
-        .attr('class', 'port-handle')
-        .attr('cx', pos.x)
-        .attr('cy', pos.y)
-        .attr('r', 8)
-        .attr('fill', isActive ? '#2196f3' : '#fff')
-        .attr('stroke', '#2196f3')
-        .attr('stroke-width', 2)
-        .style('cursor', 'pointer')
-        .on('click', (event) => {
-          event.stopPropagation();
-          changeEdgePort(edge, isSource, port);
-        });
+    const path = flowchartG.selectAll('path.edge').filter(item => item === edge)
+      .attr('stroke', '#2196f3').attr('stroke-width', 4).classed('edge-selected', true).raise().node();
+    const position = path.getPointAtLength(path.getTotalLength() / 2);
+    const point = edge.waypoints?.[0] || position;
+    const handle = flowchartG.append('circle').datum({x: point.x, y: point.y})
+      .attr('class', 'bend-handle').attr('r', 8)
+      .attr('cx', point.x).attr('cy', point.y);
+    handle.append('title').text('Drag to bend this edge. Double-click to restore automatic routing.');
+    handle.call(d3.drag().on('drag', event => {
+      const next = {x: event.x, y: event.y};
+      Object.assign(event.subject, next);
+      handle.attr('cx', next.x).attr('cy', next.y);
+      rememberEdgeRoute(edge, {sourcePort: edge.sourcePort, targetPort: edge.targetPort, waypoints: [next]});
+    }).on('end', redrawEdgePaths)).on('dblclick', event => {
+      event.stopPropagation();
+      temporaryEdgeRoutes.delete(edgeKey(edge.from, edge.to));
+      Object.assign(edge, {sourcePort: null, targetPort: null, waypoints: []});
+      deselectEdge();
+      scheduleEdgeRedraw();
     });
   }
 
-  function changeEdgePort(edge, isSource, newPort) {
-    if (isSource) {
-      edge.sourcePort = newPort;
-    } else {
-      edge.targetPort = newPort;
-    }
-
-    // Update edge path
-    updateEdgePath(edge);
-
-    // Re-render port handles
-    flowchartG.selectAll('.port-handle').remove();
-    renderPortHandles(edge.source, edge, true);
-    renderPortHandles(edge.target, edge, false);
-
-    // Save to server
-    saveEdgeCustomization(edge);
-  }
-
-  // --- Waypoint Cleanup ---
-
-  function cleanupWaypoints(edge) {
-    // Remove redundant waypoints, keep only essential corner points
-    if (!edge.waypoints || edge.waypoints.length === 0) return;
-
-    // Safety: clear waypoints if there are too many (indicates corruption)
-    if (edge.waypoints.length > 6) {
-      console.warn(`Edge ${edge.source?.id}->${edge.target?.id} had ${edge.waypoints.length} waypoints, clearing`);
-      edge.waypoints = [];
-      return;
-    }
-
-    const sPos = getPortPosition(edge.source, edge.sourcePort);
-    const tPos = getPortPosition(edge.target, edge.targetPort);
-
-    // Remove stale waypoints that are far outside the edge's bounding box.
-    // This catches waypoints saved when nodes were at different positions.
-    const margin = 200; // generous margin for intentional routing
-    const bbMinX = Math.min(sPos.x, tPos.x) - margin;
-    const bbMaxX = Math.max(sPos.x, tPos.x) + margin;
-    const bbMinY = Math.min(sPos.y, tPos.y) - margin;
-    const bbMaxY = Math.max(sPos.y, tPos.y) + margin;
-
-    const inBounds = edge.waypoints.filter(wp =>
-      wp.x >= bbMinX && wp.x <= bbMaxX && wp.y >= bbMinY && wp.y <= bbMaxY
-    );
-    if (inBounds.length < edge.waypoints.length) {
-      edge.waypoints = inBounds;
-      // Also reset ports to defaults when stale waypoints are cleared,
-      // since custom ports were set to work with those waypoints
-      if (inBounds.length === 0) {
-        edge.sourcePort = null;
-        edge.targetPort = null;
-      }
-    }
-
-    if (edge.waypoints.length === 0) return;
-
-    // Remove duplicate waypoints (same or very close position)
-    const deduped = [];
-    for (const wp of edge.waypoints) {
-      const isDuplicate = deduped.some(existing =>
-        Math.abs(existing.x - wp.x) < 10 && Math.abs(existing.y - wp.y) < 10
-      );
-      // Also skip waypoints too close to source or target
-      const tooCloseToSource = Math.abs(wp.x - sPos.x) < 10 && Math.abs(wp.y - sPos.y) < 10;
-      const tooCloseToTarget = Math.abs(wp.x - tPos.x) < 10 && Math.abs(wp.y - tPos.y) < 10;
-
-      if (!isDuplicate && !tooCloseToSource && !tooCloseToTarget) {
-        deduped.push(wp);
-      }
-    }
-    edge.waypoints = deduped;
-
-    if (edge.waypoints.length === 0) return;
-
-    // Remove collinear waypoints (points that don't create corners)
-    const allPoints = [sPos, ...edge.waypoints, tPos];
-    const essentialWaypoints = [];
-
-    for (let i = 1; i < allPoints.length - 1; i++) {
-      const prev = allPoints[i - 1];
-      const curr = allPoints[i];
-      const next = allPoints[i + 1];
-
-      // Check if all three points are on the same horizontal or vertical line
-      const allHorizontal = Math.abs(prev.y - curr.y) < 5 && Math.abs(curr.y - next.y) < 5;
-      const allVertical = Math.abs(prev.x - curr.x) < 5 && Math.abs(curr.x - next.x) < 5;
-
-      // Keep only if it creates a corner (direction change)
-      if (!allHorizontal && !allVertical) {
-        essentialWaypoints.push({ x: curr.x, y: curr.y });
-      }
-    }
-
-    edge.waypoints = essentialWaypoints;
-  }
-
-  // --- Segment Dragging ---
-
-  function getEdgeSegments(edge) {
-    // Build segments from the edge path for rendering handles
-    const sPos = getPortPosition(edge.source, edge.sourcePort);
-    const tPos = getPortPosition(edge.target, edge.targetPort);
-
-    // Build path points: source -> waypoints -> target
-    const points = [sPos];
-
-    if (edge.waypoints && edge.waypoints.length > 0) {
-      // Add waypoints with orthogonal routing between them
-      let prev = sPos;
-      edge.waypoints.forEach(wp => {
-        // If not aligned, add intermediate corner point
-        if (Math.abs(prev.x - wp.x) > 3 && Math.abs(prev.y - wp.y) > 3) {
-          points.push({ x: wp.x, y: prev.y });
-        }
-        points.push(wp);
-        prev = wp;
-      });
-
-      // Connect last waypoint to target
-      const lastWp = edge.waypoints[edge.waypoints.length - 1];
-      if (Math.abs(lastWp.x - tPos.x) > 3 && Math.abs(lastWp.y - tPos.y) > 3) {
-        points.push({ x: tPos.x, y: lastWp.y });
-      }
-    } else {
-      // No waypoints - use default orthogonal routing
-      if (Math.abs(sPos.x - tPos.x) > 3) {
-        // Need intermediate points for orthogonal routing
-        const midY = (sPos.y + tPos.y) / 2;
-        points.push({ x: sPos.x, y: midY });
-        points.push({ x: tPos.x, y: midY });
-      }
-    }
-
-    // Add target
-    points.push(tPos);
-
-    // Build segments from consecutive points
-    const segments = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      const p1 = points[i];
-      const p2 = points[i + 1];
-
-      // Skip zero-length segments
-      if (Math.abs(p1.x - p2.x) < 1 && Math.abs(p1.y - p2.y) < 1) continue;
-
-      const isHorizontal = Math.abs(p1.y - p2.y) < 3;
-      const isVertical = Math.abs(p1.x - p2.x) < 3;
-
-      segments.push({
-        index: i,
-        x1: p1.x, y1: p1.y,
-        x2: p2.x, y2: p2.y,
-        isHorizontal,
-        isVertical
-      });
-    }
-
-    return segments;
-  }
-
-  function renderSegmentHandles(edge) {
-    flowchartG.selectAll('.segment-handle').remove();
-
-    // Check if ports are perpendicular (e.g., top-left, right-bottom)
-    // If so, the edge is a direct diagonal which cannot be manipulated
-    const sourcePort = edge.sourcePort || 'top';
-    const targetPort = edge.targetPort || 'bottom';
-    const verticalPorts = ['top', 'bottom'];
-    const horizontalPorts = ['left', 'right'];
-    const sourceIsVertical = verticalPorts.includes(sourcePort);
-    const targetIsVertical = verticalPorts.includes(targetPort);
-
-    // If one port is vertical and the other is horizontal, they're perpendicular
-    // In this case, if there are no waypoints, don't show handles (edge can't be manipulated)
-    if (sourceIsVertical !== targetIsVertical && (!edge.waypoints || edge.waypoints.length === 0)) {
-      return; // Perpendicular ports with no waypoints = unmovable direct line
-    }
-
-    const segments = getEdgeSegments(edge);
-
-    // Merge consecutive collinear segments into single segments
-    const mergedSegments = [];
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i];
-
-      // Check if this segment can be merged with the previous one
-      if (mergedSegments.length > 0) {
-        const lastMerged = mergedSegments[mergedSegments.length - 1];
-
-        // Merge if both are horizontal on the same y
-        if (lastMerged.isHorizontal && seg.isHorizontal && Math.abs(lastMerged.y1 - seg.y1) < 3) {
-          lastMerged.x2 = seg.x2;
-          lastMerged.y2 = seg.y2;
-          continue;
-        }
-        // Merge if both are vertical on the same x
-        if (lastMerged.isVertical && seg.isVertical && Math.abs(lastMerged.x1 - seg.x1) < 3) {
-          lastMerged.x2 = seg.x2;
-          lastMerged.y2 = seg.y2;
-          continue;
-        }
-      }
-
-      // Add as new segment
-      mergedSegments.push({ ...seg, originalIndex: i });
-    }
-
-    // Track handle positions to avoid duplicates
-    const handlePositions = [];
-
-    mergedSegments.forEach((seg, idx) => {
-      // Calculate midpoint of segment
-      const midX = (seg.x1 + seg.x2) / 2;
-      const midY = (seg.y1 + seg.y2) / 2;
-
-      // Skip if there's already a handle very close to this position
-      const isDuplicate = handlePositions.some(pos =>
-        Math.abs(pos.x - midX) < 20 && Math.abs(pos.y - midY) < 20
-      );
-      if (isDuplicate) return;
-
-      handlePositions.push({ x: midX, y: midY });
-
-      // Create drag behavior for the segment
-      const segmentDrag = d3.drag()
-        .on('start', (event) => {
-          event.sourceEvent.stopPropagation();
-        })
-        .on('drag', (event) => onSegmentDrag(event, edge, seg, idx, mergedSegments.length))
-        .on('end', () => {
-          // Clean up redundant waypoints
-          cleanupWaypoints(edge);
-          updateEdgePath(edge);
-          saveEdgeCustomization(edge);
-          // Re-render handles to update positions
-          renderSegmentHandles(edge);
-        });
-
-      // Cursor depends on segment orientation
-      const cursor = seg.isHorizontal ? 'ns-resize' : 'ew-resize';
-
-      // Draw a waypoint handle circle at the midpoint of the segment
-      flowchartG.append('circle')
-        .datum({ seg, idx })
-        .attr('class', 'segment-handle')
-        .attr('cx', midX)
-        .attr('cy', midY)
-        .attr('r', 6)
-        .attr('fill', '#fff')
-        .attr('stroke', '#2196f3')
-        .attr('stroke-width', 2)
-        .style('cursor', cursor)
-        .call(segmentDrag);
-    });
-  }
-
-  function onSegmentDrag(event, edge, segment, segmentIndex, totalSegments) {
-    const sPos = getPortPosition(edge.source, edge.sourcePort);
-    const tPos = getPortPosition(edge.target, edge.targetPort);
-
-    // Initialize waypoints if needed
-    if (!edge.waypoints) {
-      edge.waypoints = [];
-    }
-
-    // Simple approach: edges have 0 or 2 waypoints
-    // When dragging a segment, we update or create the 2 waypoints that define the bend
-
-    if (segment.isHorizontal) {
-      // Horizontal segment: drag up/down (change y)
-      // The two waypoints define the horizontal position of the bend
-      edge.waypoints = [
-        { x: sPos.x, y: event.y },
-        { x: tPos.x, y: event.y }
-      ];
-    } else if (segment.isVertical) {
-      // Vertical segment: drag left/right (change x)
-      // Vertical segments appear when the source and target are horizontally offset
-      // We need to create a U-shape or S-shape path
-
-      const isFirstSegment = segmentIndex === 0;
-      const isLastSegment = segmentIndex === totalSegments - 1;
-
-      if (totalSegments === 1) {
-        // Direct vertical line - convert to bent path
-        const midY = (sPos.y + tPos.y) / 2;
-        edge.waypoints = [
-          { x: event.x, y: midY }
-        ];
-      } else if (isFirstSegment) {
-        // Moving first vertical segment
-        if (edge.waypoints.length >= 2) {
-          edge.waypoints[0].x = event.x;
-          edge.waypoints[1].x = event.x;
-        } else {
-          const midY = (sPos.y + tPos.y) / 2;
-          edge.waypoints = [
-            { x: event.x, y: midY },
-            { x: tPos.x, y: midY }
-          ];
-        }
-      } else if (isLastSegment) {
-        // Moving last vertical segment
-        if (edge.waypoints.length >= 2) {
-          edge.waypoints[edge.waypoints.length - 2].x = event.x;
-          edge.waypoints[edge.waypoints.length - 1].x = event.x;
-        } else {
-          const midY = (sPos.y + tPos.y) / 2;
-          edge.waypoints = [
-            { x: sPos.x, y: midY },
-            { x: event.x, y: midY }
-          ];
-        }
-      }
-    }
-
-    // Cap waypoints at 4 maximum
-    if (edge.waypoints.length > 4) {
-      edge.waypoints = edge.waypoints.slice(0, 4);
-    }
-
-    // Update edge path
-    updateEdgePath(edge);
-
-    // Re-render segment handles to update their positions
-    renderSegmentHandles(edge);
-  }
-
-  function pointToSegmentDistance(px, py, p1, p2) {
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const lengthSquared = dx * dx + dy * dy;
-
-    if (lengthSquared === 0) {
-      return Math.sqrt((px - p1.x) ** 2 + (py - p1.y) ** 2);
-    }
-
-    let t = ((px - p1.x) * dx + (py - p1.y) * dy) / lengthSquared;
-    t = Math.max(0, Math.min(1, t));
-
-    const projX = p1.x + t * dx;
-    const projY = p1.y + t * dy;
-
-    return Math.sqrt((px - projX) ** 2 + (py - projY) ** 2);
-  }
-
-  async function saveEdgeCustomization(edge) {
-    await apiFetch('/api/flowchart/edge-customization', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from_id: edge.source.id,
-        to_id: edge.target.id,
-        source_port: edge.sourcePort,
-        target_port: edge.targetPort,
-        waypoints: edge.waypoints || []
-      })
-    });
-  }
-
-  // --- Edge Segment Dragging ---
-
-  let edgeDragState = null;
-  const EDGE_DRAG_THRESHOLD = 5;
-
-  function onEdgeDragStart(event, edge) {
-    const sourceEvent = event.sourceEvent || event;
-    if (sourceEvent.stopPropagation) sourceEvent.stopPropagation();
-
-    // Get click position in graph coordinates
-    const transform = d3.zoomTransform(flowchartSvg.node());
-    const [clickX, clickY] = transform.invert(d3.pointer(sourceEvent, flowchartSvg.node()));
-
-    // Get all points including auto-generated orthogonal corners
-    const pathPoints = getEdgePathPoints(edge);
-
-    // Find which segment was clicked
-    let minDist = Infinity;
-    let segmentIndex = 0;
-
-    for (let i = 0; i < pathPoints.length - 1; i++) {
-      const dist = pointToSegmentDistance(clickX, clickY, pathPoints[i], pathPoints[i + 1]);
-      if (dist < minDist) {
-        minDist = dist;
-        segmentIndex = i;
-      }
-    }
-
-    // Safely get segment points
-    const segStart = pathPoints[segmentIndex] || pathPoints[0];
-    const segEnd = pathPoints[segmentIndex + 1] || pathPoints[pathPoints.length - 1];
-
-    // Determine if segment is horizontal or vertical
-    const isHorizontal = Math.abs(segStart.y - segEnd.y) < 3;
-    const isVertical = Math.abs(segStart.x - segEnd.x) < 3;
-
-    // Check if this is a draggable segment (not first or last)
-    const canDrag = pathPoints.length > 2 && segmentIndex > 0 && segmentIndex < pathPoints.length - 2;
-
-    edgeDragState = {
-      edge: edge,
-      segmentIndex: segmentIndex,
-      isHorizontal: isHorizontal,
-      isVertical: isVertical,
-      canDrag: canDrag,
-      startX: clickX,
-      startY: clickY,
-      moved: false,
-      originalWaypoints: edge.waypoints ? JSON.parse(JSON.stringify(edge.waypoints)) : []
-    };
-  }
-
-  function onEdgeDrag(event, edge) {
-    if (!edgeDragState) return;
-
-    // Check if this is the same edge (compare by source/target IDs)
-    const isSameEdge = edgeDragState.edge.source.id === edge.source.id &&
-                       edgeDragState.edge.target.id === edge.target.id;
-    if (!isSameEdge) return;
-
-    // Get current mouse position in graph coordinates
-    const transform = d3.zoomTransform(flowchartSvg.node());
-    const sourceEvent = event.sourceEvent || event;
-    const [mouseX, mouseY] = transform.invert(d3.pointer(sourceEvent, flowchartSvg.node()));
-
-    const deltaX = mouseX - edgeDragState.startX;
-    const deltaY = mouseY - edgeDragState.startY;
-
-    // Check if moved past threshold
-    if (Math.abs(deltaX) > EDGE_DRAG_THRESHOLD || Math.abs(deltaY) > EDGE_DRAG_THRESHOLD) {
-      edgeDragState.moved = true;
-    }
-
-    // Only drag if we've moved and this segment can be dragged
-    if (!edgeDragState.moved || !edgeDragState.canDrag) return;
-
-    // Initialize waypoints if needed
-    if (!edge.waypoints || edge.waypoints.length === 0) {
-      // Create default waypoints from the auto-generated path
-      const sPos = getPortPosition(edge.source, edge.sourcePort);
-      const tPos = getPortPosition(edge.target, edge.targetPort);
-      const midY = (sPos.y + tPos.y) / 2;
-
-      // Default orthogonal path has a horizontal segment in the middle
-      edge.waypoints = [
-        { x: sPos.x, y: midY },
-        { x: tPos.x, y: midY }
-      ];
-      edgeDragState.originalWaypoints = JSON.parse(JSON.stringify(edge.waypoints));
-    }
-
-    // For middle segments, we move the waypoints that form this segment
-    // The segmentIndex in path points corresponds to waypoint indices differently
-    // We need to figure out which waypoints to modify
-
-    if (edgeDragState.isHorizontal) {
-      // Horizontal segment: can only move up/down (change Y)
-      // Find waypoints that share this Y coordinate and adjust them
-      const origWaypoints = edgeDragState.originalWaypoints;
-
-      edge.waypoints = origWaypoints.map((wp, i) => {
-        // Move waypoints that are part of this horizontal segment
-        const newWp = { ...wp };
-        // Check if this waypoint is part of the dragged segment
-        if (i > 0 || origWaypoints.length <= 2) {
-          // Simple approach: move all waypoints vertically
-          // More sophisticated: only move those on the segment
-          newWp.y = wp.y + deltaY;
-        }
-        return newWp;
-      });
-    } else if (edgeDragState.isVertical) {
-      // Vertical segment: can only move left/right (change X)
-      const origWaypoints = edgeDragState.originalWaypoints;
-
-      edge.waypoints = origWaypoints.map((wp, i) => {
-        const newWp = { ...wp };
-        newWp.x = wp.x + deltaX;
-        return newWp;
-      });
-    }
-
-    // Update the edge path (both visible and hitarea)
-    updateEdgePath(edge);
-
-    // Update segment handles if edge is selected
-    if (selectedEdge === edge) {
-      renderSegmentHandles(edge);
-    }
-  }
-
-  function onEdgeDragEnd(event, edge) {
-    if (!edgeDragState) {
-      // No drag state, but still select the edge on click
-      if (selectedEdge && selectedEdge.source.id === edge.source.id && selectedEdge.target.id === edge.target.id) {
-        deselectEdge();
-      } else {
-        selectEdge(edge);
+  async function applyTemporaryDAGChange(action) {
+    await showView('flowchart');
+    if (action.type === 'dag_node_change') {
+      const node = flowchartNodes.find(item => item.id === action.task_id);
+      if (!node) throw new Error('This task is outside the current DAG view.');
+      if (action.reset) {
+        temporaryNodePositions.delete(node.id);
+        drawFlowchartLayout();
+      } else if (!moveFlowchartNodes(new Map([[node, {x: action.x, y: action.y}]]))) {
+        throw new Error('That position would overlap another task.');
       }
       return;
     }
-
-    // Check if this is the same edge (compare by source/target IDs)
-    const isSameEdge = edgeDragState.edge.source.id === edge.source.id &&
-                       edgeDragState.edge.target.id === edge.target.id;
-
-    if (!isSameEdge) {
-      edgeDragState = null;
-      return;
-    }
-
-    if (edgeDragState.moved) {
-      // Was a drag - save the edge customization
-      if (edge.waypoints && edge.waypoints.length > 0) {
-        saveEdgeCustomization(edge);
-      }
+    const edge = flowchartEdges.find(item => item.from === action.from_id && item.to === action.to_id);
+    if (!edge) throw new Error('This dependency is outside the current DAG view.');
+    if (action.reset) {
+      temporaryEdgeRoutes.delete(edgeKey(edge.from, edge.to));
+      Object.assign(edge, {sourcePort: null, targetPort: null, waypoints: []});
+      scheduleEdgeRedraw();
     } else {
-      // Was a click - select/deselect the edge
-      const isCurrentlySelected = selectedEdge &&
-        selectedEdge.source.id === edge.source.id &&
-        selectedEdge.target.id === edge.target.id;
-
-      if (isCurrentlySelected) {
-        // Already selected, deselect
-        deselectEdge();
-      } else {
-        // Select this edge
-        selectEdge(edge);
-      }
-    }
-
-    edgeDragState = null;
-  }
-
-  function getEdgePathPoints(edge) {
-    // Returns all points in the edge path including auto-generated corners
-    const sPos = getPortPosition(edge.source, edge.sourcePort);
-    const tPos = getPortPosition(edge.target, edge.targetPort);
-
-    if (edge.waypoints && edge.waypoints.length > 0) {
-      // Build points from waypoints with orthogonal connections
-      const points = [sPos];
-      let prevX = sPos.x, prevY = sPos.y;
-
-      edge.waypoints.forEach(wp => {
-        if (Math.abs(prevX - wp.x) >= 3 && Math.abs(prevY - wp.y) >= 3) {
-          // Need orthogonal corner
-          points.push({ x: wp.x, y: prevY });
-        }
-        points.push({ x: wp.x, y: wp.y });
-        prevX = wp.x;
-        prevY = wp.y;
+      rememberEdgeRoute(edge, {
+        sourcePort: action.source_port ?? edge.sourcePort,
+        targetPort: action.target_port ?? edge.targetPort,
+        waypoints: action.waypoints ?? edge.waypoints,
       });
-
-      // Connect to target
-      if (Math.abs(prevX - tPos.x) >= 3 && Math.abs(prevY - tPos.y) >= 3) {
-        points.push({ x: tPos.x, y: prevY });
-      }
-      points.push(tPos);
-
-      return points;
     }
-
-    // Default orthogonal path
-    if (Math.abs(sPos.x - tPos.x) < 3) {
-      return [sPos, tPos];
-    }
-
-    const midY = (sPos.y + tPos.y) / 2;
-    return [
-      sPos,
-      { x: sPos.x, y: midY },
-      { x: tPos.x, y: midY },
-      tPos
-    ];
   }
 
   // --- Edge Creation (Drag from Node Connector) ---
@@ -4887,8 +3707,8 @@
     edgeCreationState = {
       sourceNode: d,
       sourcePort: port,
-      startX: getPortPosition(d, port).x,
-      startY: getPortPosition(d, port).y
+      startX: dagLayout.portPosition(d, port).x,
+      startY: dagLayout.portPosition(d, port).y
     };
 
     // Create preview line
@@ -5020,10 +3840,11 @@
   }
 
   function resetFlowchartLayout() {
+    temporaryNodePositions.clear();
+    temporaryEdgeRoutes.clear();
     if (!flowchartSvg) return;
-    flowchartSvg.remove();
-    flowchartSvg = null;
-    refreshFlowchart();
+    drawFlowchartLayout();
+    fitFlowchart();
   }
 
   // ========== End Flowchart Functions ==========
@@ -6280,7 +5101,8 @@ function getTaskSortRank(task) {
 </script>
 <script src="{{ url_for('static', filename='task_categories.js', v='pastel-categories') }}"></script>
 <script src="{{ url_for('static', filename='habits.js', v='habit-record-navigation') }}"></script>
-<script src="{{ url_for('static', filename='chat.js', v='accountability-coach') }}"></script>
+<script src="{{ url_for('static', filename='dag-layout.js', v='kanban-labels') }}"></script>
+<script src="{{ url_for('static', filename='chat.js', v='temporary-dag-layout') }}"></script>
 
 </body>
 </html>

@@ -412,29 +412,6 @@ class HabitCompletion(db.Model):
         return self.format_title(name, self.completed_at)
 
 
-# Flowchart customization tables
-class FlowchartNodePosition(db.Model):
-    """Custom node positions in flowchart (overrides auto-layout)."""
-    id = db.Column(db.Integer, primary_key=True)
-    task_id = db.Column(db.Integer, db.ForeignKey('task.id'), nullable=False, unique=True)
-    x = db.Column(db.Float, nullable=False)
-    y = db.Column(db.Float, nullable=False)
-
-
-class FlowchartEdgeCustomization(db.Model):
-    """Custom edge routing and port assignments."""
-    id = db.Column(db.Integer, primary_key=True)
-    from_task_id = db.Column(db.Integer, db.ForeignKey('task.id'), nullable=False)
-    to_task_id = db.Column(db.Integer, db.ForeignKey('task.id'), nullable=False)
-    source_port = db.Column(db.String(10), default='top')  # top/bottom/left/right
-    target_port = db.Column(db.String(10), default='bottom')
-    waypoints_json = db.Column(db.Text)  # JSON: [{"x": 100, "y": 200}, ...]
-
-    __table_args__ = (
-        db.UniqueConstraint('from_task_id', 'to_task_id', name='unique_edge_custom'),
-    )
-
-
 class AIChat(db.Model):
     id = db.Column(db.String(36), primary_key=True)
     title = db.Column(db.String(72), nullable=False)

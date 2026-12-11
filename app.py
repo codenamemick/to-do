@@ -10,8 +10,7 @@ from coach import (NOTE_TOOLS, coach_snapshot, coaching_enabled, initialize_coac
 from qwen_preferences import initialize_qwen_preferences, load_qwen_preferences
 from habits import make_habits_blueprint
 from transcription import transcription
-from models import (db, CATEGORY_PALETTE, Category, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache,
-                    FlowchartNodePosition, FlowchartEdgeCustomization)
+from models import (db, CATEGORY_PALETTE, Category, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache)
 from task_tools import (TASK_CHAT_INSTRUCTIONS, TASK_SEARCH, TASK_WRITES, TASK_WRITE_NAMES, TaskActionError,
                         begin_task_write, checklist_titles, checklist_to_verify, check_completion_dependencies,
                         complete_task, connect_tasks,
@@ -940,12 +939,6 @@ def duplicate_task(task_id):
     for dep in TaskDependency.query.filter_by(depends_on_id=task_id).all():
         db.session.add(TaskDependency(task_id=dep.task_id, depends_on_id=new_task.id))
 
-    # Copy node position (offset slightly so it's visible)
-    pos = FlowchartNodePosition.query.filter_by(task_id=task_id).first()
-    if pos:
-        new_pos = FlowchartNodePosition(task_id=new_task.id, x=pos.x + 50, y=pos.y + 50)
-        db.session.add(new_pos)
-
     db.session.commit()
     return jsonify({"success": True, "task_id": new_task.id, "task_title": new_task.title})
 
@@ -1285,14 +1278,14 @@ def graph_data():
     """Return nodes and edges for the dependency graph.
 
     Includes trees leading to goals by default, or related tasks for selected goals.
-    Excludes complete and deleted tasks.
+    Excludes complete, deleted, and recurring tasks from the displayed graph.
     Performs transitive reduction to show only essential edges.
     """
     tasks = Task.query.filter_by(deleted=False).all()
     task_by_id = {task.id: task for task in tasks}
 
     # Find all Goal tasks (these are the roots of our trees going backwards)
-    goal_tasks = [task for task in tasks if task.status == 'Goal']
+    goal_tasks = [task for task in tasks if task.status == 'Goal' and not task.recurring]
 
     # Traverse backwards from Goals to find all tasks in their dependency chains
     def collect_upstream_tasks(task, collected):
@@ -1308,7 +1301,8 @@ def graph_data():
             collected.add(dep_task.id)
             collect_upstream_tasks(dep_task, collected)
 
-    goal_ids = request.args.getlist("goal_id", type=int)
+    visible_goal_ids = {goal.id for goal in goal_tasks}
+    goal_ids = visible_goal_ids.intersection(request.args.getlist("goal_id", type=int))
     related = related_task_ids(tasks, goal_ids) if goal_ids else None
     if related is None:
         tasks_in_goal_trees = set()
@@ -1317,6 +1311,7 @@ def graph_data():
             collect_upstream_tasks(goal, tasks_in_goal_trees)
     else:
         tasks_in_goal_trees = {task_id for task_id in related if task_by_id[task_id].status != "Complete"}
+    tasks_in_goal_trees = {task_id for task_id in tasks_in_goal_trees if not task_by_id[task_id].recurring}
 
     # Build adjacency list for tasks in the graph (dependency -> list of dependents)
     # adjacency[A] contains B means B depends on A (edge from A to B)
@@ -1356,15 +1351,9 @@ def graph_data():
         if not can_reach_without_direct(from_id, to_id, (from_id, to_id)):
             essential_edge_set.add((from_id, to_id))
 
-    # Load custom node positions
-    node_positions = {np.task_id: {'x': np.x, 'y': np.y}
-                      for np in FlowchartNodePosition.query.all()}
-
-    # Load edge customizations
-    edge_customs = {(ec.from_task_id, ec.to_task_id): ec
-                    for ec in FlowchartEdgeCustomization.query.all()}
-
     nodes = []
+    now = datetime.now()
+    urgent_cutoff = now + timedelta(hours=24)
     for task_id in tasks_in_goal_trees:
         task = task_by_id[task_id]
         node_data = {
@@ -1372,12 +1361,9 @@ def graph_data():
             'label': task.title,
             'color': STATUS_COLORS.get(task.status, '#999999'),
             'status': task.status,
-            'hasUnknownDeps': task.unknown_dependencies
+            'hasUnknownDeps': task.unknown_dependencies,
+            'card_html': render_template('dag_node.html', task=task, now=now, urgent_cutoff=urgent_cutoff),
         }
-        # Include custom position if exists
-        if task_id in node_positions:
-            node_data['customX'] = node_positions[task_id]['x']
-            node_data['customY'] = node_positions[task_id]['y']
         nodes.append(node_data)
 
     edges = []
@@ -1389,16 +1375,9 @@ def graph_data():
             'dashes': to_task.status == 'Goal',
             'redundant': (from_id, to_id) not in essential_edge_set
         }
-        # Include edge customization if exists
-        ec = edge_customs.get((from_id, to_id))
-        if ec:
-            edge_data['sourcePort'] = ec.source_port
-            edge_data['targetPort'] = ec.target_port
-            if ec.waypoints_json:
-                edge_data['waypoints'] = json.loads(ec.waypoints_json)
         edges.append(edge_data)
 
-    return jsonify({'nodes': nodes, 'edges': edges, 'goals': goal_filter_options(tasks)})
+    return jsonify({'nodes': nodes, 'edges': edges, 'goals': goal_filter_options(goal_tasks)})
 
 
 @app.route("/api/create-dependency", methods=["POST"])
@@ -1432,98 +1411,6 @@ def save_dependency(task, prerequisite):
     except TaskActionError as error:
         return jsonify(error=str(error)), error.status
     db.session.commit()
-    return jsonify({'success': True})
-
-
-# --- Flowchart Customization ---
-
-@app.route("/api/flowchart/node-position", methods=["POST"])
-def save_node_position():
-    """Save custom node position in flowchart."""
-    data = request.get_json()
-    task_id = data.get('task_id')
-    x = data.get('x')
-    y = data.get('y')
-
-    if not task_id or x is None or y is None:
-        return jsonify({'error': 'Missing task_id, x, or y'}), 400
-
-    # Check task exists
-    task = Task.query.get(task_id)
-    if not task:
-        return jsonify({'error': 'Task not found'}), 404
-
-    # Update or create position
-    position = FlowchartNodePosition.query.filter_by(task_id=task_id).first()
-    if position:
-        position.x = x
-        position.y = y
-    else:
-        position = FlowchartNodePosition(task_id=task_id, x=x, y=y)
-        db.session.add(position)
-
-    db.session.commit()
-    return jsonify({'success': True})
-
-
-@app.route("/api/flowchart/node-position/<int:task_id>", methods=["DELETE"])
-def reset_node_position(task_id):
-    """Reset node position to auto-layout."""
-    position = FlowchartNodePosition.query.filter_by(task_id=task_id).first()
-    if position:
-        db.session.delete(position)
-        db.session.commit()
-    return jsonify({'success': True})
-
-
-@app.route("/api/flowchart/edge-customization", methods=["POST"])
-def save_edge_customization():
-    """Save custom edge routing (ports and waypoints)."""
-    data = request.get_json()
-    from_id = data.get('from_id')
-    to_id = data.get('to_id')
-
-    if not from_id or not to_id:
-        return jsonify({'error': 'Missing from_id or to_id'}), 400
-
-    # Update or create customization
-    custom = FlowchartEdgeCustomization.query.filter_by(
-        from_task_id=from_id, to_task_id=to_id
-    ).first()
-
-    if not custom:
-        custom = FlowchartEdgeCustomization(from_task_id=from_id, to_task_id=to_id)
-        db.session.add(custom)
-
-    if 'source_port' in data:
-        custom.source_port = data['source_port']
-    if 'target_port' in data:
-        custom.target_port = data['target_port']
-    if 'waypoints' in data:
-        custom.waypoints_json = json.dumps(data['waypoints']) if data['waypoints'] else None
-
-    db.session.commit()
-    return jsonify({'success': True})
-
-
-@app.route("/api/flowchart/edge-customization", methods=["DELETE"])
-def reset_edge_customization():
-    """Reset edge to auto-routing."""
-    data = request.get_json()
-    from_id = data.get('from_id')
-    to_id = data.get('to_id')
-
-    if not from_id or not to_id:
-        return jsonify({'error': 'Missing from_id or to_id'}), 400
-
-    custom = FlowchartEdgeCustomization.query.filter_by(
-        from_task_id=from_id, to_task_id=to_id
-    ).first()
-
-    if custom:
-        db.session.delete(custom)
-        db.session.commit()
-
     return jsonify({'success': True})
 
 

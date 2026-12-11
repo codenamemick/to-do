@@ -16,10 +16,10 @@ def coordinate(value):
 
 POINT = {"type": "object", "properties": {"x": {"type": "number"}, "y": {"type": "number"}}, "required": ["x", "y"]}
 DAG_TOOLS = [
-    task_tool("set_dag_node", "Position a DAG task at explicit x and y coordinates, or reset it to auto-layout.", {
+    task_tool("set_dag_node", "Temporarily position a DAG task at explicit x and y coordinates, or reset it to auto-layout.", {
         "task": TASK_REFERENCE, "x": {"type": "number"}, "y": {"type": "number"}, "reset": {"type": "boolean"},
     }, ["task"]),
-    task_tool("set_dag_edge", "Set connection ports or waypoint coordinates on a DAG dependency, or reset its route.", {
+    task_tool("set_dag_edge", "Temporarily set connection ports or waypoints on a DAG dependency, or reset its route.", {
         "task": TASK_REFERENCE, "prerequisite": TASK_REFERENCE, "reset": {"type": "boolean"},
         "source_port": {"type": "string", "enum": ["top", "bottom", "left", "right"]},
         "target_port": {"type": "string", "enum": ["top", "bottom", "left", "right"]},

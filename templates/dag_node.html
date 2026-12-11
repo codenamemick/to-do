@@ -1,0 +1,8 @@
+{% from 'task_card_labels.html' import task_labels, task_status_icons %}
+<div class="dag-card-content">
+  <div class="kanban-card-header">
+    {{ task_status_icons(task) }}
+    <span class="task-title">{{ task.title }}</span>
+  </div>
+  {{ task_labels(task, now, urgent_cutoff, include_categories=false) }}
+</div>

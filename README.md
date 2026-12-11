@@ -15,7 +15,7 @@ A personal task and project management app built with Flask. Manage complex proj
 ### Views
 - **Kanban** — Color-coded columns for at-a-glance project status
 - **Calendar** — FullCalendar view of events and recurring tasks with drag-and-drop rescheduling
-- **Flowchart** — D3.js dependency graph showing task relationships; auto-reduces redundant edges; supports custom node positioning and edge routing
+- **Flowchart** — Dependency graph with automatic layout and optional temporary node moves and edge bends
 
 ## Tech Stack
 
@@ -79,7 +79,6 @@ project_manager/
 ├── templates/
 │   ├── index.html          # Main single-page app
 │   └── task_modal.html     # Task detail/edit modal
-├── flowchart_positions.json # Saved flowchart node positions
 └── instance/
     └── project.db          # SQLite database (auto-created)
 ```
@@ -89,5 +88,3 @@ project_manager/
 - **Task** — Core task with status, scheduling, recurrence, and dependency relationships
 - **TaskDependency** — Many-to-many join table linking tasks to their dependencies
 - **CompletionRecord** — Time-tracked completion entries per task
-- **FlowchartNodePosition** — Custom x/y positions for flowchart nodes
-- **FlowchartEdgeCustomization** — Custom port assignments and waypoints for edges
