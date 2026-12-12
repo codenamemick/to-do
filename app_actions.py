@@ -37,10 +37,10 @@ VIEW_TOOLS = [
         "zoom": {"type": "string", "enum": ["in", "out", "fit"]},
     }, ["view"]),
     task_tool("show_task", "Open an existing task's details in the app.", {"task": TASK_REFERENCE}, ["task"]),
-    task_tool("show_task_filters", "Change the Kanban completion filter or filter Kanban by exact goal names.", {
+    task_tool("show_task_filters", "Change the Kanban completion filter, or filter Kanban and DAG to tasks linked to exact task, habit or goal names.", {
         "completion": {"type": "string", "enum": ["todo", "done", "missed", "all"]},
         "goals": {"type": "array", "items": TASK_REFERENCE,
-                  "description": "An empty array clears the goals filter."},
+                  "description": "Tasks, habits or goals to filter by. An empty array clears the filter."},
     }, []),
     task_tool("show_wiki_item", "Open or download a Wiki file, open a folder, or show the browser's upload picker.", {
         "operation": {"type": "string", "enum": ["open_file", "open_folder", "download", "upload"]},
@@ -154,13 +154,13 @@ def run_view_tool(name, args, context):
             values["completion"] = completion
         if "goals" in args:
             if not isinstance(args["goals"], list):
-                raise TaskActionError("Give a list of goal titles or IDs.")
+                raise TaskActionError("Give a list of task, habit or goal titles or IDs.")
             goals = list(map(resolve_task, args["goals"]))
-            if any(goal.status != "Goal" for goal in goals):
-                raise TaskActionError("Only open goals can be selected in the goal filter.")
+            if any(goal.status == "Complete" for goal in goals):
+                raise TaskActionError("Only open tasks, habits and goals can be selected in the filter.")
             values["goals"] = [goal.id for goal in goals]
         if not values:
-            raise TaskActionError("Choose a completion filter or goals.")
+            raise TaskActionError("Choose a completion filter or tasks to filter by.")
         return {"message": "Applying the requested filters.", "ui_action": {"type": name, **values}}
     if name == "show_app_view":
         view = args.get("view")

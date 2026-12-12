@@ -588,5 +588,12 @@ select.task-filter[hidden] {
 }
 
 #flowchart-fit {
+  min-height: 33px;
+  padding: 6px 10px;
   font-size: 12px;
+  line-height: 1.35;
+}
+
+#flowchart-toolbar .task-filter-bar {
+  margin: 0;
 }

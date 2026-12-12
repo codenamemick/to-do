@@ -71,6 +71,27 @@ def dependency_priority(task):
     return -task.downstream_count, task.upstream_count, task.title.lower()
 
 
+def linked_goal_count(task, relationship):
+    """Count open goals reachable through 'dependents' or 'dependencies', directly or indirectly."""
+    end = "task" if relationship == "dependents" else "depends_on_task"
+    seen, pending, count = {task.id}, [task], 0
+    while pending:
+        for edge in getattr(pending.pop(), relationship):
+            linked = getattr(edge, end)
+            if linked.id in seen or linked.deleted:
+                continue
+            seen.add(linked.id)
+            pending.append(linked)
+            if linked.status == "Goal":
+                count += 1
+    return count
+
+
+def goal_priority(task):
+    """Rank goals like dependency_priority, but counting only linked goals (not habits or actions)."""
+    return -linked_goal_count(task, "dependents"), linked_goal_count(task, "dependencies"), task.title.lower()
+
+
 def sort_tasks_by_dependencies(tasks):
     """Order prerequisites first, then prioritize ready tasks and their dependency counts."""
     task_by_id = {task.id: task for task in tasks}
@@ -112,17 +133,24 @@ def sort_tasks_by_dependencies(tasks):
     return result
 
 
+FILTER_STATUS_ORDER = {"Free": 0, "Blocked": 1, "Event": 2, "Awaiting": 3, "Habit": 4, "Goal": 5}
+
+
 def goal_filter_options(tasks):
-    return sorted(
-        ({"id": task.id, "title": task.title} for task in tasks if task.status == "Goal"),
-        key=lambda goal: (goal["title"].casefold(), goal["id"]),
-    )
+    """Open tasks, habits and goals for the Kanban/DAG filter, labelled and ordered by status, then title."""
+    options = [
+        {"id": task.id, "title": task.title, "status": "Habit" if task.recurring else task.status}
+        for task in tasks if not task.deleted and task.status != "Complete"
+    ]
+    return sorted(options, key=lambda option: (
+        FILTER_STATUS_ORDER.get(option["status"], 99), option["title"].casefold(), option["id"],
+    ))
 
 
 def related_task_ids(tasks, goal_ids):
-    """Follow prerequisites and dependents separately from the selected goals."""
+    """Follow prerequisites and dependents separately from the selected tasks (actions, habits or goals)."""
     task_by_id = {task.id: task for task in tasks}
-    selected = {task_id for task_id in goal_ids if task_id in task_by_id and task_by_id[task_id].status == "Goal"}
+    selected = {task_id for task_id in goal_ids if task_id in task_by_id and task_by_id[task_id].status != "Complete"}
     if not selected:
         return None
 
@@ -166,7 +194,7 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
         columns["Free"] = ordered_kanban_actions(tasks, urgent_cutoff)
         columns["Goal"] = sorted(
             (task for task in tasks if task.status == "Goal" and not task.recurring),
-            key=dependency_priority,
+            key=goal_priority,
         )
         columns["Habits"] = sorted(
             (task for task in tasks if task.recurring and task.status != "Complete"),
@@ -1338,8 +1366,8 @@ def search_tasks():
 def graph_data():
     """Return nodes and edges for the dependency graph.
 
-    Includes trees leading to goals by default, or related tasks for selected goals.
-    Excludes complete, deleted, and recurring tasks from the displayed graph.
+    Includes trees leading to goals by default, or tasks related to the selected filter tasks.
+    Excludes complete and deleted tasks from the displayed graph.
     Performs transitive reduction to show only essential edges.
     """
     tasks = Task.query.filter_by(deleted=False).all()
@@ -1362,8 +1390,7 @@ def graph_data():
             collected.add(dep_task.id)
             collect_upstream_tasks(dep_task, collected)
 
-    visible_goal_ids = {goal.id for goal in goal_tasks}
-    goal_ids = visible_goal_ids.intersection(request.args.getlist("goal_id", type=int))
+    goal_ids = request.args.getlist("goal_id", type=int)
     related = related_task_ids(tasks, goal_ids) if goal_ids else None
     if related is None:
         tasks_in_goal_trees = set()
@@ -1372,7 +1399,13 @@ def graph_data():
             collect_upstream_tasks(goal, tasks_in_goal_trees)
     else:
         tasks_in_goal_trees = {task_id for task_id in related if task_by_id[task_id].status != "Complete"}
-    tasks_in_goal_trees = {task_id for task_id in tasks_in_goal_trees if not task_by_id[task_id].recurring}
+
+    # Optional type filter: "todo" (actions and events), "habit" and/or "goal".
+    def task_type(task):
+        return "habit" if task.recurring else "goal" if task.status == "Goal" else "todo"
+    types = set(request.args.getlist("type")) & {"todo", "habit", "goal"}
+    if types:
+        tasks_in_goal_trees = {task_id for task_id in tasks_in_goal_trees if task_type(task_by_id[task_id]) in types}
 
     # Build adjacency list for tasks in the graph (dependency -> list of dependents)
     # adjacency[A] contains B means B depends on A (edge from A to B)
@@ -1438,7 +1471,7 @@ def graph_data():
         }
         edges.append(edge_data)
 
-    return jsonify({'nodes': nodes, 'edges': edges, 'goals': goal_filter_options(goal_tasks)})
+    return jsonify({'nodes': nodes, 'edges': edges, 'goals': goal_filter_options(tasks)})
 
 
 @app.route("/api/create-dependency", methods=["POST"])

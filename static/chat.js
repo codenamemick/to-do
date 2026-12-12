@@ -418,7 +418,7 @@
           if (action.zoom === 'out') zoomFlowchart(1 / 1.2);
         }
       } else if (action.type === 'show_task_filters') {
-        if (currentView !== 'kanban') await showView('kanban');
+        if (action.completion || !['kanban', 'flowchart'].includes(currentView)) await showView('kanban');
         if (action.completion) taskFilters.setCompletion(action.completion);
         if (action.goals) taskFilters.setGoals(action.goals);
       } else if (action.type === 'show_wiki_item' && ['open_file', 'open_folder'].includes(action.operation)) {

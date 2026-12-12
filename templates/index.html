@@ -325,6 +325,21 @@
       font-size: 12px;
     }
 
+    #goal-filter .task-filter-panel {
+      width: min(340px, 80vw);
+    }
+
+    .task-filter-title {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .task-filter-options .task-filter-status {
+      flex-shrink: 0;
+      padding: 1px 6px;
+      font-size: 10px;
+    }
+
     #goal-filter-search {
       width: 100%;
       box-sizing: border-box;
@@ -1860,7 +1875,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='habits-blueprint') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='dag-toolbar-row') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='create-modal') }}">
 </head>
 
@@ -2044,13 +2059,24 @@
           <button id="outcome-date-reset" class="btn btn-secondary" type="button">Clear date</button>
         </div>
       </details>
+      <details id="type-filter" class="task-filter">
+        <summary id="type-filter-label">Types · All</summary>
+        <div class="task-filter-panel" role="group" aria-label="Filter by task type">
+          <div id="type-filter-options" class="task-filter-options">
+            <label><input type="checkbox" value="todo"><span>To do</span></label>
+            <label><input type="checkbox" value="habit"><span>Habit</span></label>
+            <label><input type="checkbox" value="goal"><span>Goal</span></label>
+          </div>
+          <button id="type-filter-reset" class="btn btn-secondary" type="button">Clear type filter</button>
+        </div>
+      </details>
       <details id="goal-filter" class="task-filter">
-        <summary id="goal-filter-label">Goals · All</summary>
-        <div class="task-filter-panel" role="group" aria-label="Filter by related goals">
-          <input id="goal-filter-search" type="search" aria-label="Search goals" placeholder="Search goals">
+        <summary id="goal-filter-label">Tasks · All</summary>
+        <div class="task-filter-panel" role="group" aria-label="Filter by related tasks, habits and goals">
+          <input id="goal-filter-search" type="search" aria-label="Search tasks, habits and goals" placeholder="Search tasks, habits and goals">
           <div id="goal-filter-options" class="task-filter-options"></div>
-          <p id="goal-filter-empty" hidden>No goals found.</p>
-          <button id="goal-filter-reset" class="btn btn-secondary" type="button">Clear goal filter</button>
+          <p id="goal-filter-empty" hidden>Nothing found.</p>
+          <button id="goal-filter-reset" class="btn btn-secondary" type="button">Clear filter</button>
         </div>
       </details>
     </div>
@@ -2072,10 +2098,9 @@
 
     <!-- D3 Flowchart View -->
     <div id="flowchart-view" style="display:none; flex:1; flex-direction:column; height:100%;">
-      <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
+      <div id="flowchart-toolbar" style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
         <div style="display:flex; align-items:center; gap:6px;">
-          <label for="edge-filter" style="font-size:12px; color:#555;">Edges:</label>
-          <select id="edge-filter" onchange="applyEdgeFilter()">
+          <select id="edge-filter" aria-label="Edges" title="Edges" onchange="applyEdgeFilter()">
             <option value="transitive">Transitive</option>
             <option value="all">All</option>
           </select>
@@ -2488,8 +2513,13 @@
 
   const taskFilters = (() => {
     const bar = document.getElementById('task-filter-bar');
+    const flowchartToolbar = document.getElementById('flowchart-toolbar');
+    const barHome = document.createComment('task filter bar');
+    bar.before(barHome);
     const goals = document.getElementById('goal-filter');
     const categories = document.getElementById('category-filter');
+    const types = document.getElementById('type-filter');
+    const typeOptions = document.getElementById('type-filter-options');
     const completion = document.getElementById('completion-filter');
     const dateMenu = document.getElementById('outcome-date-filter');
     const outcomeDate = document.getElementById('outcome-date');
@@ -2514,6 +2544,33 @@
     const categoryKey = 'pmtool_kanban_categories';
     const selectedGoals = readSelection(goalKey, []);
     const selectedCategories = readSelection(categoryKey, []);
+    const typeKey = 'pmtool_dag_types';
+    const selectedTypes = readSelection(typeKey, []);
+    typeOptions.querySelectorAll('input').forEach(input => { input.checked = selectedTypes.has(input.value); });
+
+    function updateTypeLabel() {
+      document.getElementById('type-filter-label').textContent =
+        selectedTypes.size ? 'Types · ' + selectedTypes.size + ' selected' : 'Types · All';
+      document.getElementById('type-filter-reset').disabled = !selectedTypes.size;
+    }
+    updateTypeLabel();
+
+    function changeTypes() {
+      localStorage.setItem(typeKey, JSON.stringify([...selectedTypes]));
+      updateTypeLabel();
+      if (currentView === 'flowchart') refreshFlowchart();
+    }
+
+    typeOptions.addEventListener('change', event => {
+      if (event.target.checked) selectedTypes.add(event.target.value);
+      else selectedTypes.delete(event.target.value);
+      changeTypes();
+    });
+    document.getElementById('type-filter-reset').addEventListener('click', () => {
+      selectedTypes.clear();
+      typeOptions.querySelectorAll('input').forEach(input => { input.checked = false; });
+      changeTypes();
+    });
     const completionModes = [...completion.options].map(option => option.value);
     completion.value = 'todo';
 
@@ -2552,14 +2609,15 @@
 
     function updateGoalLabel() {
       document.getElementById('goal-filter-label').textContent =
-        selectedGoals.size ? 'Goals · ' + selectedGoals.size + ' selected' : 'Goals · All';
+        selectedGoals.size ? 'Tasks · ' + selectedGoals.size + ' selected' : 'Tasks · All';
       document.getElementById('goal-filter-reset').disabled = !selectedGoals.size;
     }
 
     function changeGoals() {
       localStorage.setItem(goalKey, JSON.stringify([...selectedGoals]));
       updateGoalLabel();
-      if (currentView === 'kanban') refreshKanban();
+      if (currentView === 'flowchart') refreshFlowchart();
+      else if (currentView === 'kanban') refreshKanban();
     }
 
     function syncGoals(items) {
@@ -2575,11 +2633,15 @@
         const label = document.createElement('label');
         const input = document.createElement('input');
         const title = document.createElement('span');
+        const badge = document.createElement('span');
         input.type = 'checkbox';
         input.value = String(item.id);
         input.checked = selectedGoals.has(input.value);
+        title.className = 'task-filter-title';
         title.textContent = item.title;
-        label.append(input, title);
+        badge.className = 'status-badge task-filter-status status-' + item.status;
+        badge.textContent = item.status;
+        label.append(input, title, badge);
         return label;
       }));
       updateGoalLabel();
@@ -2650,7 +2712,7 @@
     goalSearch.addEventListener('input', applyGoalSearch);
 
     document.addEventListener('click', event => {
-      for (const menu of [goals, categories, dateMenu]) {
+      for (const menu of [goals, categories, dateMenu, types]) {
         if (!menu.contains(event.target)) menu.open = false;
       }
     });
@@ -2672,7 +2734,15 @@
     afterBoardUpdate();
     return {
       show(view) {
-        bar.hidden = view !== 'kanban';
+        bar.hidden = view !== 'kanban' && view !== 'flowchart';
+        // On the DAG the filter sits in the same row as the Edges and Fit to page controls.
+        if (view === 'flowchart') flowchartToolbar.prepend(bar);
+        else barHome.after(bar);
+        categories.hidden = view !== 'kanban';
+        completion.hidden = view !== 'kanban';
+        dateMenu.hidden = view !== 'kanban';
+        types.hidden = view !== 'flowchart';
+        types.open = false;
         goals.open = false;
         categories.open = false;
         dateMenu.open = false;
@@ -2680,7 +2750,9 @@
       query(kanban = false) {
         const params = new URLSearchParams();
         [...selectedGoals].sort().forEach(id => params.append('goal_id', id));
-        if (kanban) {
+        if (!kanban) {
+          [...selectedTypes].sort().forEach(type => params.append('type', type));
+        } else {
           params.set('completion', completion.value);
           if (completion.value !== 'todo' && outcomeDate.value) params.set('outcome_date', outcomeDate.value);
           [...selectedCategories].sort().forEach(id => params.append('category_id', id));
@@ -2732,6 +2804,7 @@
   }
 
   let flowchartRefresh;
+  let renderedGoalQuery = null;
 
   function showFlowchartMessage(container, text) {
     const message = document.createElement('p');
@@ -2747,10 +2820,14 @@
     const container = document.getElementById('flowchart-container');
 
     try {
-      const response = await fetch('/api/graph-data', {signal: request.signal});
+      const response = await fetch('/api/graph-data' + taskFilters.query(), {signal: request.signal});
       if (!response.ok) throw new Error('Could not load the DAG.');
       const data = await response.json();
       if (request.signal.aborted || currentView !== 'flowchart') return;
+      taskFilters.syncGoals(data.goals);
+      const query = taskFilters.query();
+      const goalFilterChanged = renderedGoalQuery !== query;
+      renderedGoalQuery = query;
       flowchartData = data;
 
       deselectEdge();
@@ -2763,7 +2840,9 @@
         flowchartG = null;
         flowchartNodes = [];
         flowchartEdges = [];
-        showFlowchartMessage(container, 'Create a goal and link its tasks to see them on the DAG.');
+        showFlowchartMessage(container, query
+          ? 'Nothing on the DAG is linked to the selected tasks.'
+          : 'Create a goal and link its tasks to see them on the DAG.');
         return;
       }
 
@@ -2772,7 +2851,7 @@
         initFlowchart();
       } else {
         drawFlowchartLayout();
-        if (fitOnOpen) fitFlowchart({animate: false});
+        if (fitOnOpen || goalFilterChanged) fitFlowchart({animate: !fitOnOpen});
       }
     } catch (error) {
       if (error.name === 'AbortError') return;
