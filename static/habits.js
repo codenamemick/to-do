@@ -20,7 +20,30 @@ const habitsUI = (() => {
   const start = document.getElementById('habits-start');
   const end = document.getElementById('habits-end');
   const today = document.getElementById('habits-today');
+  const title = document.getElementById('habits-range-title');
+  const lengths = [...document.querySelectorAll('[data-range-days]')];
+  const DAY = 86400000;
   let pending;
+
+  const parseDay = value => new Date(value + 'T00:00:00');
+  const isoDay = day => [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
+
+  function describeRange() {
+    const from = parseDay(start.value);
+    const to = parseDay(end.value);
+    const sameYear = from.getFullYear() === to.getFullYear();
+    const format = (day, withYear) => day.toLocaleDateString('en-GB', {day: 'numeric', month: 'short', ...(withYear && {year: 'numeric'})});
+    title.textContent = format(from, !sameYear) + ' – ' + format(to, true);
+    const days = Math.round((to - from) / DAY) + 1;
+    lengths.forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.rangeDays) === days)));
+  }
+
+  function setLength(days) {
+    const to = end.value ? parseDay(end.value) : new Date();
+    end.value = isoDay(to);
+    start.value = isoDay(new Date(to.getFullYear(), to.getMonth(), to.getDate() - days + 1));
+    show();
+  }
 
   function showStatus(message) {
     status.textContent = message;
@@ -49,6 +72,7 @@ const habitsUI = (() => {
       const dates = grid.firstElementChild.dataset;
       start.value = dates.start;
       end.value = dates.end;
+      describeRange();
       if (defaultRange) grid.scrollLeft = grid.scrollWidth;
       showStatus('');
     } catch (error) {
@@ -75,12 +99,11 @@ const habitsUI = (() => {
 
   function shiftRange(direction) {
     if (!start.value || !end.value || start.value > end.value) return;
-    const day = 86400000;
-    const from = Date.parse(start.value);
-    const to = Date.parse(end.value);
-    const shift = direction * (to - from + day);
-    start.value = new Date(from + shift).toISOString().slice(0, 10);
-    end.value = new Date(to + shift).toISOString().slice(0, 10);
+    const from = parseDay(start.value);
+    const to = parseDay(end.value);
+    const days = direction * (Math.round((to - from) / DAY) + 1);
+    start.value = isoDay(new Date(from.getFullYear(), from.getMonth(), from.getDate() + days));
+    end.value = isoDay(new Date(to.getFullYear(), to.getMonth(), to.getDate() + days));
     show();
   }
 
@@ -124,8 +147,7 @@ const habitsUI = (() => {
       changeOutcome(button);
     }
   });
-  start.addEventListener('change', show);
-  end.addEventListener('change', show);
+  lengths.forEach(button => button.addEventListener('click', () => setLength(Number(button.dataset.rangeDays))));
   today.addEventListener('click', showToday);
   document.getElementById('habits-previous').addEventListener('click', () => shiftRange(-1));
   document.getElementById('habits-next').addEventListener('click', () => shiftRange(1));

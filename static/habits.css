@@ -1,156 +1,309 @@
+/* Habits grid: same look as the DAG and calendar (blueprint palette). */
 #habits-view {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  gap: 12px;
+  gap: 10px;
+  --habit-done-bg: #e2f3e8;
+  --habit-done-border: #a8d8b9;
+  --habit-done-ink: #276b43;
+  --habit-miss-bg: #fce4e8;
+  --habit-miss-border: #efb6c1;
+  --habit-miss-ink: #9c2341;
 }
 
 #habits-view[hidden] {
   display: none;
 }
 
-.habits-controls, .habits-range-nav {
+/* Toolbar */
+.habits-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   gap: 8px;
 }
 
-.habits-controls label {
-  display: grid;
-  gap: 3px;
-  font-size: 12px;
-}
-
-.habits-controls :is(input, select) {
-  box-sizing: border-box;
-  min-height: 34px;
-  padding: 5px 8px;
-  background: #fff;
-  color: inherit;
-  border: 1px solid #cbd3dc;
-  border-radius: 6px;
+.habits-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 33px;
+  padding: 6px 10px;
+  border: 1px solid var(--blueprint-control);
+  border-radius: 5px;
+  background: var(--blueprint-surface);
+  color: var(--blueprint-muted);
   font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
 }
 
-.habits-range-nav .btn {
-  min-height: 34px;
-  padding: 5px 10px;
+.habits-icon-tool {
+  width: 33px;
+  padding: 0;
+  font-size: 15px;
+}
+
+.habits-tool:hover,
+.habits-tool[aria-pressed="true"] {
+  background: var(--blueprint-highlight);
+  color: var(--blueprint-text);
+}
+
+.habits-range-title {
+  flex: 1;
+  margin: 0 0 0 6px;
+  color: var(--blueprint-text);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.habits-range-lengths {
+  display: inline-flex;
+}
+
+.habits-range-lengths .habits-tool {
+  border-radius: 0;
+}
+
+.habits-range-lengths .habits-tool + .habits-tool {
+  margin-left: -1px;
+}
+
+.habits-range-lengths .habits-tool:first-child {
+  border-radius: 5px 0 0 5px;
+}
+
+.habits-range-lengths .habits-tool:last-child {
+  border-radius: 0 5px 5px 0;
 }
 
 #habits-status, .habits-empty {
   margin: 0;
   padding: 8px;
-  color: #535961;
+  color: var(--blueprint-muted);
   font-size: 13px;
 }
 
+/* Grid */
 #habits-grid {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  border: 1px solid var(--blueprint-border);
+  border-radius: 8px;
+  background: var(--blueprint-surface);
 }
 
 .habits-grid-table {
   width: max-content;
   min-width: 100%;
   border-spacing: 0;
+  color: var(--blueprint-text);
   font-size: 13px;
 }
 
 .habits-grid-table :is(th, td) {
-  min-width: 64px;
-  height: 38px;
+  min-width: 56px;
+  height: 46px;
   box-sizing: border-box;
-  padding: 5px;
-  border-right: 1px solid #ededed;
-  border-bottom: 1px solid #dedede;
+  padding: 4px;
+  border-bottom: 1px solid var(--blueprint-border);
   text-align: center;
-  background: #fff;
+  background: var(--blueprint-surface);
+}
+
+.habits-grid-table .habits-week-start {
+  border-left: 1px solid var(--blueprint-control);
 }
 
 .habits-grid-table thead th {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #f3f4f6;
+  height: auto;
+  padding: 8px 4px 7px;
+  background: var(--blueprint-header);
+  font-weight: 500;
 }
 
-.habits-grid-table th:first-child {
+.habits-dow {
+  display: block;
+  color: var(--blueprint-muted);
+  font-size: 11px;
+}
+
+.habits-day-number {
+  display: inline-block;
+  min-width: 26px;
+  margin-top: 2px;
+  padding: 1px 6px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.habits-grid-table td.habits-today-cell {
+  background: var(--blueprint-highlight);
+}
+
+.habits-grid-table thead th.habits-today-cell {
+  background: #dce9ff;
+}
+
+.habits-today-cell .habits-day-number {
+  background: var(--blueprint-blue);
+  color: #fff;
+}
+
+/* Habit name column */
+.habits-grid-table .habits-name-cell {
   position: sticky;
   left: 0;
   z-index: 1;
-  min-width: 130px;
-  max-width: 200px;
-  padding: 6px 9px;
+  min-width: 180px;
+  max-width: 240px;
+  padding: 0 12px 0 16px;
+  border-right: 1px solid var(--blueprint-border);
   text-align: left;
-  overflow-wrap: anywhere;
 }
 
-.habits-grid-table thead th:first-child { z-index: 3; }
-.habits-grid-table time span, .habits-grid-table small { display: block; color: #555; font-size: 11px; font-weight: 400; }
-.habits-grid-table .habits-planned-cell { background: #f5f7f9; }
-.habits-grid-table .habits-today-cell { background: #e8f2fb; }
-.habits-grid-table td[data-outcome="completed"] { background: #dcefe5; }
-.habits-grid-table td[data-outcome="missed"] { background: #fbe3e2; }
-.habits-grid-table td[data-outcome="mixed"] { background: linear-gradient(90deg, #dcefe5 50%, #fbe3e2 50%); }
+.habits-grid-table thead .habits-name-cell {
+  z-index: 3;
+  color: var(--blueprint-text);
+  font-size: 14px;
+  font-weight: 650;
+}
 
 .habits-task-link {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.habits-task-link:hover { text-decoration: underline; }
+.habits-task-link:hover {
+  text-decoration: underline;
+}
 
-.habits-check {
+/* Logged outcomes: click to clear */
+.habits-result {
+  display: inline-flex;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.habits-mark {
   display: inline-grid;
   place-items: center;
-  width: 25px;
-  height: 25px;
+  min-width: 26px;
+  height: 26px;
   box-sizing: border-box;
+  padding: 0 4px;
+  border: 1px solid;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.habits-mark-completed {
+  border-color: var(--habit-done-border);
+  background: var(--habit-done-bg);
+  color: var(--habit-done-ink);
+}
+
+.habits-mark-missed {
+  border-color: var(--habit-miss-border);
+  background: var(--habit-miss-bg);
+  color: var(--habit-miss-ink);
+  font-size: 14px;
+}
+
+.habits-result:hover .habits-mark {
+  filter: brightness(0.96);
+}
+
+/* Not logged yet: ✓ / × buttons. Past days show a dashed box until hovered or focused. */
+.habits-cell-actions {
+  position: relative;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.habits-pick {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border: 1px solid #9099a4;
-  border-radius: 50%;
-  background: #fff;
-  color: #315442;
+  border: 1px solid var(--dag-free-stroke);
+  border-radius: 6px;
+  background: var(--blueprint-surface);
+  font: inherit;
+  font-size: 13px;
   font-weight: 600;
+  cursor: pointer;
 }
 
-button.habits-check { cursor: pointer; }
-button.habits-check:hover { border-color: #285743; }
+.habits-pick-completed { color: var(--habit-done-ink); }
+.habits-pick-missed { color: var(--habit-miss-ink); }
+.habits-pick-completed:hover { background: var(--habit-done-bg); border-color: var(--habit-done-border); }
+.habits-pick-missed:hover { background: var(--habit-miss-bg); border-color: var(--habit-miss-border); }
+.habits-pick:disabled { opacity: 0.55; cursor: wait; }
 
-.habits-cell-actions, .habits-result {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
+.habits-backfill::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: 1px dashed var(--blueprint-control);
+  border-radius: 6px;
+  transform: translateX(-50%);
 }
 
-.habits-cell-actions button {
-  width: 25px;
-  height: 28px;
-  border-radius: 5px;
-  border-color: #d2d7de;
+.habits-backfill .habits-pick {
+  opacity: 0;
 }
 
-.habits-symbol-completed { color: #206443; }
-.habits-symbol-missed, .habit-missed-label { color: #a12632; }
-.habits-cell-actions .habits-symbol-completed:hover { background: #dcefe5; }
-.habits-cell-actions .habits-symbol-missed:hover { background: #fbe3e2; }
-.habits-cell-actions button:disabled { opacity: 0.55; cursor: wait; }
-.habits-result { width: 100%; min-width: max-content; padding: 0 3px; border: 0; background: none; }
-.habits-result:hover { background: #ffffff80; }
+td:is(:hover, :focus-within) > .habits-backfill::before {
+  display: none;
+}
 
+td:is(:hover, :focus-within) > .habits-backfill .habits-pick {
+  opacity: 1;
+}
+
+.habits-grid-table tbody tr:hover :is(th, td):not(.habits-today-cell) {
+  background: #f6f9fe;
+}
+
+/* Kanban: missed habit entries */
 .habit-missed-label {
   padding: 2px 5px;
   border-radius: 4px;
   background: #fbe3e2;
+  color: #a12632;
   font-size: 11px;
   white-space: nowrap;
 }

@@ -368,36 +368,6 @@ select.task-filter[hidden] {
   background-image: radial-gradient(circle, #d5e2f4 0.7px, transparent 1px);
 }
 
-#habits-grid {
-  border: 1px solid var(--blueprint-border);
-  border-radius: 6px;
-  background: var(--blueprint-surface);
-}
-
-.habits-controls :is(input, select),
-.habits-cell-actions button {
-  border-color: var(--blueprint-control);
-  background: var(--blueprint-surface);
-  border-radius: 5px;
-}
-
-.habits-grid-table :is(th, td) {
-  border-color: var(--blueprint-border);
-  background: var(--blueprint-surface);
-}
-
-.habits-grid-table thead th {
-  background: var(--blueprint-header);
-}
-
-.habits-grid-table .habits-planned-cell {
-  background: var(--blueprint-column);
-}
-
-.habits-grid-table .habits-today-cell {
-  background: var(--blueprint-highlight);
-}
-
 /* Calendar: same look as the DAG (white canvas, blue-grey borders, node-style events). */
 #calendar {
   --fc-border-color: var(--blueprint-border);

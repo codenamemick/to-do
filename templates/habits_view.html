@@ -1,12 +1,16 @@
 <section id="habits-view" aria-label="Habits" hidden>
   <div class="habits-controls">
-    <label>From <input id="habits-start" type="date"></label>
-    <label>To <input id="habits-end" type="date"></label>
-    <div class="habits-range-nav">
-      <button id="habits-previous" type="button" class="btn btn-secondary" aria-label="Previous date range">‹</button>
-      <button id="habits-today" type="button" class="btn btn-secondary">Today</button>
-      <button id="habits-next" type="button" class="btn btn-secondary" aria-label="Next date range">›</button>
+    <button id="habits-previous" type="button" class="habits-tool habits-icon-tool" aria-label="Previous date range">‹</button>
+    <button id="habits-next" type="button" class="habits-tool habits-icon-tool" aria-label="Next date range">›</button>
+    <button id="habits-today" type="button" class="habits-tool">Today</button>
+    <h2 id="habits-range-title" class="habits-range-title"></h2>
+    <div class="habits-range-lengths" role="group" aria-label="Date range length">
+      <button type="button" class="habits-tool" data-range-days="7">Week</button>
+      <button type="button" class="habits-tool" data-range-days="14">2 weeks</button>
+      <button type="button" class="habits-tool" data-range-days="31">Month</button>
     </div>
+    <input id="habits-start" type="date" hidden>
+    <input id="habits-end" type="date" hidden>
   </div>
   <p id="habits-status" role="status" hidden></p>
   <div id="habits-grid" tabindex="0" aria-label="Habit completion grid"></div>

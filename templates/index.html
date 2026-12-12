@@ -5,7 +5,7 @@
   <title>PM Tool</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="{{ url_for('static', filename='wiki.css', v='white-and-blue') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='habits.css', v='single-tracker') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='habits.css', v='habit-header-size') }}">
 
   <!-- Google Fonts - Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1860,7 +1860,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='calendar-dag-look') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='habits-blueprint') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='create-modal') }}">
 </head>
 
@@ -2324,6 +2324,12 @@
     completeToast.restoreFromStorage();
     deleteToast.restoreFromStorage();
 
+    function shortTime({date: {hour, minute}}) {
+      const suffix = hour < 12 ? 'am' : 'pm';
+      const hour12 = hour % 12 || 12;
+      return minute ? `${hour12}:${String(minute).padStart(2, '0')}${suffix}` : hour12 + suffix;
+    }
+
     // Initialize FullCalendar
     calendarInstance = window.FullCalendar ? new FullCalendar.Calendar(document.getElementById('calendar'), {
       initialView: 'dayGridMonth',
@@ -2337,6 +2343,9 @@
         right: 'dayGridMonth,timeGridWeek,timeGridDay'
       },
       events: '/api/calendar-events',
+      // "2pm" / "9:30am" rather than FullCalendar's default "2p".
+      eventTimeFormat: shortTime,
+      slotLabelFormat: shortTime,
       eventClick: function(info) {
         // Open task modal when clicking a calendar event
         openTask(parseInt(info.event.id));
@@ -4842,7 +4851,7 @@ function getTaskSortRank(task) {
 
 </script>
 <script src="{{ url_for('static', filename='task_categories.js', v='category-menu') }}"></script>
-<script src="{{ url_for('static', filename='habits.js', v='habit-warning') }}"></script>
+<script src="{{ url_for('static', filename='habits.js', v='blueprint-grid') }}"></script>
 <script src="{{ url_for('static', filename='dag-layout.js', v='kanban-labels') }}"></script>
 <script src="{{ url_for('static', filename='chat.js', v='dag-no-goal-filter') }}"></script>
 

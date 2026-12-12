@@ -35,7 +35,9 @@ def task_rows(start, end, generate_recurrences):
 
     tasks = Task.query.filter(
         Task.deleted.is_(False), Task.recurring.is_(True) | Task.id.in_(list(by_task)),
-    ).order_by(Task.title.collate("NOCASE"), Task.id)
+    ).order_by(Task.title.collate("NOCASE"), Task.id).all()
+    # Same ranking as the Kanban: most dependents first, then fewest dependencies, then title.
+    tasks.sort(key=lambda task: (-task.downstream_count, task.upstream_count, task.title.lower()))
     units = {"daily": "day", "weekly": "week", "monthly": "month", "yearly": "year"}
     rows = []
     for task in tasks:

@@ -3,12 +3,12 @@
   <table class="habits-grid-table">
     <thead>
       <tr>
-        <th scope="col">Habit</th>
+        <th scope="col" class="habits-name-cell">Habit</th>
         {% for day in dates %}
-        <th scope="col"{% if day == today %} class="habits-today-cell"{% endif %}>
+        <th scope="col" class="{% if day == today %}habits-today-cell {% endif %}{% if day.weekday() == 0 and not loop.first %}habits-week-start{% endif %}">
           <time datetime="{{ day.isoformat() }}" title="{{ day.strftime('%A, %d %B %Y') }}">
-            <span>{{ day.strftime('%a') }}</span>
-            {{ day.strftime('%d %b') }}
+            <span class="habits-dow">{{ day.strftime('%a') }}</span>
+            <span class="habits-day-number">{{ day.day }}</span>
           </time>
         </th>
         {% endfor %}
@@ -17,9 +17,8 @@
     <tbody>
       {% for habit in rows %}
       <tr>
-        <th scope="row">
+        <th scope="row" class="habits-name-cell">
           <button type="button" class="habits-task-link" data-habit-task="{{ habit.id }}">{{ habit.title }}</button>
-          <small>{{ habit.schedule }}</small>
         </th>
         {% for day in dates %}
         {% set key = day.isoformat() %}
@@ -27,21 +26,21 @@
         {% set done = entries | selectattr('outcome', 'equalto', 'completed') | list | length %}
         {% set missed = entries | length - done %}
         {% set state = 'mixed' if done and missed else 'completed' if done else 'missed' if missed else '' %}
-        <td class="{% if day == today %}habits-today-cell {% endif %}{% if key in habit.planned %}habits-planned-cell{% endif %}"
+        <td class="{% if day == today %}habits-today-cell {% endif %}{% if day.weekday() == 0 and not loop.first %}habits-week-start{% endif %}"
             {% if state %}data-outcome="{{ state }}"{% endif %}>
           {% if entries %}
           {% set undo_label = 'Clear ' ~ habit.title ~ ' for ' ~ day.strftime('%d %b %Y') ~ ' (' ~ state ~ ')' %}
-          <button type="button" class="habits-check habits-result" data-habit-quick="{{ habit.id }}"
+          <button type="button" class="habits-result" data-habit-quick="{{ habit.id }}"
                   data-clear-entry="{{ entries[0].request_id }}" data-day="{{ key }}"
                   aria-label="{{ undo_label }}" title="{{ undo_label }}">
-            {% if done %}<span class="habits-symbol-completed">✓{% if done > 1 %}{{ done }}{% endif %}</span>{% endif %}
-            {% if missed %}<span class="habits-symbol-missed">✕{% if missed > 1 %}{{ missed }}{% endif %}</span>{% endif %}
+            {% if done %}<span class="habits-mark habits-mark-completed">✓{% if done > 1 %}{{ done }}{% endif %}</span>{% endif %}
+            {% if missed %}<span class="habits-mark habits-mark-missed">×{% if missed > 1 %}{{ missed }}{% endif %}</span>{% endif %}
           </button>
           {% elif habit.active and day <= today %}
-          <div class="habits-cell-actions">
-            {% for outcome, label, icon in [('completed', 'Completed', '✓'), ('missed', 'Missed', '✕')] %}
+          <div class="habits-cell-actions{% if day < today %} habits-backfill{% endif %}">
+            {% for outcome, label, icon in [('completed', 'Completed', '✓'), ('missed', 'Missed', '×')] %}
             {% set action = 'Mark ' ~ habit.title ~ ' as ' ~ (label | lower) ~ ' for ' ~ day.strftime('%d %b %Y') %}
-            <button type="button" class="habits-check habits-symbol-{{ outcome }}" data-habit-quick="{{ habit.id }}"
+            <button type="button" class="habits-pick habits-pick-{{ outcome }}" data-habit-quick="{{ habit.id }}"
                     data-outcome="{{ outcome }}" data-day="{{ key }}" aria-label="{{ action }}" title="{{ action }}">{{ icon }}</button>
             {% endfor %}
           </div>
