@@ -3,12 +3,13 @@
 {% from 'task_recurrence.html' import recurrence_settings %}
 {% from 'task_card_labels.html' import deadline_label %}
 
-{% macro relationship(kind, heading, entries, handler) %}
+{% macro relationship(kind, heading, entries, handler, total) %}
 <section class="task-relationship" aria-label="{{ heading }}">
     <header class="task-relationship-header">
         {{ icon('dependency' if kind == 'dependencies' else 'dependent', 14) }}
         <h4>{{ heading }}</h4>
-        <span class="task-relationship-count" id="{{ kind }}-count">{{ entries | length }}</span>
+        {# Count includes indirect ones (through other tasks); the list shows direct ones. #}
+        <span class="task-relationship-count" id="{{ kind }}-count">{{ total }}</span>
         <button type="button" class="task-modal-link" onclick="{{ handler | forceescape }}" aria-label="Edit {{ heading | lower }}">Edit</button>
     </header>
     <div id="{{ kind }}-view" class="task-relationship-body">
@@ -67,8 +68,8 @@
                     </header>
                     {% set active_dependents = task.dependents | map(attribute='task') | rejectattr('deleted') | rejectattr('status', 'equalto', 'Complete') | list %}
                     <div class="task-relationship-grid">
-                        {{ relationship('dependencies', 'Dependencies', task.incomplete_dependencies, 'openEditDependenciesPopup(' ~ task.id ~ ')') }}
-                        {{ relationship('dependents', 'Dependents', active_dependents, 'openDependentsPopup(' ~ task.id ~ ', ' ~ (task.title | tojson) ~ ')') }}
+                        {{ relationship('dependencies', 'Dependencies', task.incomplete_dependencies, 'openEditDependenciesPopup(' ~ task.id ~ ')', task.upstream_count) }}
+                        {{ relationship('dependents', 'Dependents', active_dependents, 'openDependentsPopup(' ~ task.id ~ ', ' ~ (task.title | tojson) ~ ')', task.downstream_count) }}
                     </div>
                 </section>
             </div>

@@ -1244,13 +1244,15 @@ def get_dependencies_data(task_id):
             'id': t.id,
             'title': t.title,
             'status': t.status,
+            'recurring': t.recurring,
             'is_dependency': t.id in dependency_ids
         })
 
     # Sort: dependencies first, then by status rank, then title
     tasks_data.sort(key=lambda t: (not t['is_dependency'], t['title'].lower()))
 
-    return jsonify({'tasks': tasks_data})
+    # total also counts indirect dependencies (through other tasks).
+    return jsonify({'tasks': tasks_data, 'total': task.upstream_count})
 
 
 
@@ -1272,13 +1274,15 @@ def get_dependents_data(task_id):
             'id': task.id,
             'title': task.title,
             'status': task.status,
+            'recurring': task.recurring,
             'is_dependent': task.id in dependent_ids
         })
 
     # Sort: dependents first, then alphabetically by title
     tasks_data.sort(key=lambda t: (not t['is_dependent'], t['title'].lower()))
 
-    return jsonify({'tasks': tasks_data})
+    # total also counts indirect dependents (through other tasks).
+    return jsonify({'tasks': tasks_data, 'total': target_task.downstream_count})
 
 
 @app.route("/api/tasks/incomplete")
@@ -1291,7 +1295,8 @@ def get_incomplete_tasks():
         tasks_data.append({
             'id': task.id,
             'title': task.title,
-            'status': task.status
+            'status': task.status,
+            'recurring': task.recurring,
         })
 
     # Sort alphabetically by title
@@ -1321,7 +1326,8 @@ def search_tasks():
     results = [{
         'id': t.id,
         'title': t.title,
-        'status': t.status
+        'status': t.status,
+        'recurring': t.recurring,
     } for t in matching_tasks]
 
     return jsonify(results)
