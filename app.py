@@ -9,6 +9,7 @@ from coach import (NOTE_TOOLS, coach_snapshot, coaching_enabled, initialize_coac
                    is_coaching_note, load_playbook)
 from qwen_preferences import initialize_qwen_preferences, load_qwen_preferences
 from bot import make_bot_blueprint
+from day_plan import make_day_plan_blueprint
 from habits import habit_warning, make_habits_blueprint
 from transcription import transcription
 from models import (db, CATEGORY_PALETTE, Category, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache,
@@ -234,9 +235,8 @@ def calendar_events_data():
     end_range = today + timedelta(days=365)   # Show next year
 
     for task in tasks:
-        is_event = task.status == 'Event' and task.scheduled_datetime
-        is_complete_with_schedule = task.status == 'Complete' and task.scheduled_datetime
-        if not (is_event or task.recurring or is_complete_with_schedule):
+        # Events, habits and any task with a scheduled time (open or completed).
+        if not (task.recurring or task.scheduled_datetime):
             continue
 
         task_color = STATUS_COLORS.get(task.status, '#2196f3')
@@ -361,7 +361,8 @@ def ai_chat():
     return response
 
 
-def action_reply(task_actions, wiki_actions, drafts, *, missing_wiki_file=False, view_actions=(), wiki_paths=()):
+def action_reply(task_actions, wiki_actions, drafts, *, missing_wiki_file=False, view_actions=(), wiki_paths=(),
+                 task_calls=()):
     changes = [*task_actions, *(result for _, result in wiki_actions), *view_actions]
     messages = [action.get("message") or action["error"] for action in changes]
     if missing_wiki_file:
@@ -371,6 +372,7 @@ def action_reply(task_actions, wiki_actions, drafts, *, missing_wiki_file=False,
         reply="\n".join(dict.fromkeys(messages)),
         references=list(references.values()), wiki_drafts=list(drafts.values()),
         tasks_changed=any(action.get("changed") for action in task_actions),
+        task_calls=[*task_calls, *(action["call"] for action in task_actions if action.get("changed") and "call" in action)],
         wiki_changed=any(result.get("changed") for _, result in wiki_actions),
         ui_actions=[action["ui_action"] for action in changes if "ui_action" in action],
         wiki_paths=list(dict.fromkeys([*wiki_paths, *(result["path"] for _, result in wiki_actions if "path" in result)])),
@@ -404,6 +406,8 @@ def generate_ai_reply(messages, think, data):
             result = reconcile_task_checklist(checklist, create=bool(new_checklist), goal=create_goal, habit=create_habit)
         except TaskActionError as error:
             return jsonify(error=str(error)), error.status
+        # Recorded so the Telegram bot can preview the change and repeat it once the user confirms.
+        result["call"] = {"checklist": checklist, "create": bool(new_checklist), "goal": create_goal, "habit": create_habit}
         return action_reply([result], [], {})
 
     chat_messages = [{"role": message["role"], "content": message["content"]} for message in messages]
@@ -552,6 +556,7 @@ def generate_ai_reply(messages, think, data):
                 break
             chat_messages.append(message)
             task_actions = []
+            task_calls = []
             view_actions = []
             for call in calls:
                 function = call.get("function") if isinstance(call, dict) else None
@@ -568,6 +573,9 @@ def generate_ai_reply(messages, think, data):
                         if name == "create_task" and create_habit and isinstance(arguments, dict) and not arguments.get("recurrence"):
                             raise TaskActionError("The habit was not saved. Include its repeat frequency, such as daily or weekly.")
                         tool_result = run_task_tool(name, arguments)
+                        if name in writes and tool_result.get("changed"):
+                            task_calls.append({"tool": name, "arguments": arguments, "target_ids": [
+                                ref["id"] for ref in tool_result.get("references", ())]})
                         if coaching and name == "find_tasks":
                             sources.update({item["id"]: item["title"] for item in tool_result["tasks"]})
                     except TaskActionError as error:
@@ -617,7 +625,8 @@ def generate_ai_reply(messages, think, data):
                 chat_messages.append({"role": "tool", "tool_name": name, "content": json.dumps(tool_result)})
             if task_actions or view_actions:
                 # The caller saves the result and task changes together. No model call holds this transaction open.
-                return action_reply(task_actions, wiki_actions, drafts, view_actions=view_actions, wiki_paths=wiki_paths)
+                return action_reply(task_actions, wiki_actions, drafts, view_actions=view_actions, wiki_paths=wiki_paths,
+                                    task_calls=task_calls)
             if wiki_actions and ("wiki_create_empty_file" not in wiki_creates or
                                  any(name == "wiki_create_empty_file" for name, _ in wiki_actions)):
                 return action_reply([], wiki_actions, drafts, wiki_paths=wiki_paths)
@@ -1174,6 +1183,7 @@ def add_habit_entry(task, request_id, completed_at, outcome, description=""):
 
 
 app.register_blueprint(make_bot_blueprint(add_habit_entry, generate_ai_reply, generate_recurring_events))
+app.register_blueprint(make_day_plan_blueprint())
 
 
 @app.delete("/task/<int:task_id>/habit-completion/<uuid:request_id>")

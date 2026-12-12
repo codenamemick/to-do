@@ -1,4 +1,4 @@
-#task-modal {
+:is(#task-modal, #modal) {
   box-sizing: border-box;
   width: min(976px, calc(100vw - 48px));
   max-width: none;
@@ -9,7 +9,7 @@
   box-shadow: 0 24px 70px #14294f43, 0 3px 9px #172d632c;
 }
 
-#task-modal :focus-visible {
+:is(#task-modal, #modal) :focus-visible {
   outline: 2px solid var(--blueprint-focus);
   outline-offset: 2px;
 }
@@ -35,7 +35,7 @@
   border-bottom: 1px solid var(--blueprint-border);
 }
 
-#task-modal .task-modal-header h2 {
+:is(#task-modal, #modal) .task-modal-header h2 {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -46,7 +46,7 @@
   letter-spacing: -0.02em;
 }
 
-.task-modal-symbol, #task-modal .task-modal-close {
+.task-modal-symbol, :is(#task-modal, #modal) .task-modal-close {
   display: grid;
   place-items: center;
   width: 31px;
@@ -60,7 +60,7 @@
   color: var(--blueprint-blue);
 }
 
-#task-modal .task-modal-close {
+:is(#task-modal, #modal) .task-modal-close {
   padding: 0;
 }
 
@@ -82,17 +82,17 @@
   gap: 9px;
 }
 
-#task-modal .task-modal-form {
+:is(#task-modal, #modal) .task-modal-form {
   gap: 0;
 }
 
-#task-modal .task-modal-form label {
+:is(#task-modal, #modal) .task-modal-form label {
   color: var(--blueprint-muted);
   margin-top: 0;
   letter-spacing: 0;
 }
 
-#task-modal .task-modal-form :is(input:not([type]), input[type="text"], input[type="date"], input[type="datetime-local"], input[type="number"], textarea, select) {
+:is(#task-modal, #modal) .task-modal-form :is(input:not([type]), input[type="text"], input[type="date"], input[type="datetime-local"], input[type="number"], textarea, select) {
   box-sizing: border-box;
   min-width: 0;
   border-color: var(--blueprint-control);
@@ -101,13 +101,13 @@
   color: var(--blueprint-text);
 }
 
-#task-modal .task-modal-fields input[name="title"] {
+:is(#task-modal, #modal) .task-modal-fields input[name="title"] {
   padding: 9px 11px;
   font-size: 18px;
   font-weight: 650;
 }
 
-#task-modal .task-modal-fields textarea {
+:is(#task-modal, #modal) .task-modal-fields textarea {
   min-height: 60px;
   font-size: 14px;
 }
@@ -235,7 +235,7 @@
 }
 
 .category-picker-compact .category-create[hidden],
-#task-modal :is(.task-label, .recurrence-settings)[hidden] {
+:is(#task-modal, #modal) :is(.task-label, .recurrence-settings)[hidden] {
   display: none;
 }
 
@@ -296,7 +296,7 @@
   border-top: 1px solid var(--blueprint-border);
 }
 
-.task-relationship-list button {
+.task-relationship-list :is(button, span) {
   display: block;
   width: 100%;
   padding: 9px;
@@ -309,11 +309,15 @@
   cursor: pointer;
 }
 
+.task-relationship-list span {
+  cursor: default;
+}
+
 .task-relationship-list button:hover {
   background: var(--blueprint-highlight);
 }
 
-#task-modal .task-relationship-list button:focus-visible {
+:is(#task-modal, #modal) .task-relationship-list button:focus-visible {
   outline-offset: -2px;
 }
 
@@ -363,7 +367,11 @@
   cursor: pointer;
 }
 
-.task-modal-goal:hover {
+span.task-modal-goal {
+  cursor: default;
+}
+
+button.task-modal-goal:hover {
   background: var(--blueprint-highlight);
 }
 
@@ -379,8 +387,8 @@
   margin-top: 8px;
 }
 
-#task-modal .task-modal-options > label,
-#task-modal .task-modal-recurrence > label {
+:is(#task-modal, #modal) .task-modal-options > label,
+:is(#task-modal, #modal) .task-modal-recurrence > label {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -413,7 +421,7 @@
   flex-wrap: wrap;
 }
 
-#task-modal .task-modal-footer .btn,
+:is(#task-modal, #modal) .task-modal-footer .btn,
 .task-modal-delete {
   display: inline-flex;
   align-items: center;
@@ -438,7 +446,7 @@
 }
 
 @media (max-width: 680px) {
-  #task-modal {
+  :is(#task-modal, #modal) {
     width: calc(100vw - 24px);
   }
 

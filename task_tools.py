@@ -134,12 +134,14 @@ def resolve_task(reference, *, deleted=False, approximate=False):
         raise TaskActionError("Give the task’s exact title or its ID.")
     reference = reference.strip()
     tasks = Task.query.filter_by(deleted=deleted)
-    if re.fullmatch(r"#[0-9]{1,19}", reference):
-        task_id = int(reference[1:])
+    # Accept "#599" and a bare "599", which Qwen sometimes sends. A bare number that isn't an ID may be a title.
+    is_id = re.fullmatch(r"#?[0-9]{1,19}", reference)
+    if is_id:
+        task_id = int(reference.lstrip("#"))
         task = tasks.filter_by(id=task_id).first() if task_id < 2**63 else None
         if task:
             return task
-    else:
+    if not (is_id and reference.startswith("#")):
         candidates = tasks.all()
         exact = [task for task in candidates if task.title.casefold() == reference.casefold()]
         if not exact and approximate and title_key(reference):

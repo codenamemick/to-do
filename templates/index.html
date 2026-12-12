@@ -2026,8 +2026,8 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='white-and-blue') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='white-and-blue') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='old-action-label') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='create-modal') }}">
 </head>
 
 <body>
@@ -2084,135 +2084,93 @@
   <!-- Add Task Modal -->
   {% from 'task_categories.html' import category_picker %}
   {% from 'task_recurrence.html' import recurrence_settings %}
-  <div id="modal" class="modal" style="display:none;">
-     <form method="POST" action="/create-task" class="edit-form" id="create-task-form">
-        <div class="modal-two-column">
-            <!-- Main Column (left) -->
-            <div class="modal-main-column">
-                <!-- Title -->
-                <label>
-                    Title
-                    <input name="title" required placeholder="Enter task title...">
-                </label>
+  <div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="create-task-title" style="display:none;">
+    <header class="task-modal-header">
+      <h2 id="create-task-title"><span class="task-modal-symbol">{{ icon('plus') }}</span>New task</h2>
+      <button type="button" class="btn btn-secondary task-modal-close" onclick="closeModal()" aria-label="Close">{{ icon('close', 15) }}</button>
+    </header>
+    <form method="POST" action="/create-task" class="edit-form task-modal-form" id="create-task-form">
+      <div class="task-modal-layout">
+        <div class="task-modal-main">
+          <div class="task-modal-fields">
+            <label>Title
+              <input name="title" required placeholder="Enter task title…">
+            </label>
+            <label>Description
+              <textarea name="description" rows="3" placeholder="Add a description…"></textarea>
+            </label>
+          </div>
+          {{ category_picker(compact=true) }}
 
-                <!-- Description -->
-                <label class="view-field-label">
-                    Description
-                    <textarea name="description" style="min-height:60px;" placeholder="Add a description..."></textarea>
-                </label>
-                {{ category_picker() }}
-
-                <!-- Relationships -->
-                <div style="margin-top:12px;">
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:6px;">
-
-                        <!-- Direct Dependencies -->
-                        <div>
-                            <div class="view-field-label" style="text-align:center; display:flex; justify-content:center; gap:8px; align-items:center;">
-                                <span class="relationship-heading">{{ icon('dependency', 14) }}Dependencies</span>
-                                <span class="edit-link" onclick="openCreateDependenciesPopup()">(Edit)</span>
-                            </div>
-                            <div id="create-deps-container">
-                                <div class="view-field-value">None</div>
-                            </div>
-                        </div>
-
-                        <!-- Direct Dependents -->
-                        <div>
-                            <div class="view-field-label" style="text-align:center; display:flex; justify-content:center; gap:8px; align-items:center;">
-                                <span class="relationship-heading">{{ icon('dependent', 14) }}Dependents</span>
-                                <span class="edit-link" onclick="openCreateDependentsPopup()">(Edit)</span>
-                            </div>
-                            <div id="create-dependents-container">
-                                <div class="view-field-value">None</div>
-                            </div>
-                        </div>
-                    </div>
+          <section class="task-modal-relationships">
+            <header class="task-modal-section-heading">
+              <h3>Relationships</h3>
+            </header>
+            <div class="task-relationship-grid">
+              {% for kind, heading, handler in [('dependencies', 'Dependencies', 'openCreateDependenciesPopup()'),
+                                                ('dependents', 'Dependents', 'openCreateDependentsPopup()')] %}
+              <section class="task-relationship" aria-label="{{ heading }}">
+                <header class="task-relationship-header">
+                  {{ icon('dependency' if kind == 'dependencies' else 'dependent', 14) }}
+                  <h4>{{ heading }}</h4>
+                  <span class="task-relationship-count" id="create-{{ kind }}-count">0</span>
+                  <button type="button" class="task-modal-link" onclick="{{ handler }}" aria-label="Edit {{ heading | lower }}">Edit</button>
+                </header>
+                <div id="create-{{ 'deps' if kind == 'dependencies' else 'dependents' }}-container" class="task-relationship-body">
+                  <p class="task-relationship-empty">None</p>
                 </div>
+              </section>
+              {% endfor %}
             </div>
-
-            <!-- Side Column (right) -->
-            <div class="modal-side-column">
-
-                <!-- Top row: Goal/Status on left, checkboxes on right -->
-                <div style="display:flex; gap:16px;">
-                    <!-- Left: Goal and Status -->
-                    <div style="flex:1; display:flex; flex-direction:column; gap:12px;">
-                        <!-- Goal(s) -->
-                        <div class="side-field">
-                            <div class="side-field-label">Goals</div>
-                            <div class="side-field-value" id="create-task-goals">
-                                <span style="color:#999; font-size:12px;">None</span>
-                            </div>
-                        </div>
-
-                        <!-- Status -->
-                        <div class="view-field">
-                            <div class="view-field-label">Status</div>
-                            <div class="view-field-value" id="create-task-status" style="background:transparent; padding:4px 0;">
-                                <span class="status-badge status-Free">Free</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Right: Checkboxes -->
-                    <div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">
-                        <!-- Fixed time / Event -->
-                        <label class="side-checkbox-compact" id="create-fixed-time-label">
-                            <span>Event</span>
-                            <input type="checkbox" name="fixed_time" id="create-fixed-time-checkbox" onchange="updateCreateTaskStatusAndGoals()">
-                        </label>
-
-                        <!-- Delegated -->
-                        <label class="side-checkbox-compact">
-                            <span>Delegated</span>
-                            <input type="checkbox" name="awaiting" onchange="updateCreateTaskStatusAndGoals()">
-                        </label>
-
-                        <!-- Mark as Goal -->
-                        <label class="side-checkbox-compact">
-                            <span>Goal</span>
-                            <input type="checkbox" name="unknown_dependencies" onchange="updateCreateTaskStatusAndGoals()">
-                        </label>
-                    </div>
-                </div>
-
-                <!-- Schedule -->
-                <div class="side-field">
-                    <div class="side-field-label">Schedule</div>
-                    <input type="datetime-local"
-                        name="scheduled_datetime"
-                        id="create-scheduled-datetime"
-                        onchange="updateScheduleDependentOptions('create')">
-                </div>
-
-                {{ recurrence_settings() }}
-
-                <!-- Due date -->
-                <div class="side-field">
-                    <div class="side-field-label">Due</div>
-                    <input type="datetime-local" name="deadline">
-                </div>
-
-                <!-- Duration -->
-                <div class="side-field">
-                    <div class="side-field-label">Duration (hours)</div>
-                    <input type="number" name="estimated_duration" step="0.5" placeholder="0.0">
-                </div>
-            </div>
+          </section>
         </div>
 
-        <input type="hidden" name="redirect_view" id="redirect-view-input" value="kanban">
+        <aside class="task-modal-sidebar">
+          <section>
+            <div class="task-modal-status"><h3>Status</h3><span id="create-task-status"><span class="status-badge status-Free">Free</span></span></div>
+            <div id="create-task-goals-section" hidden>
+              <h3>Goals</h3>
+              <div class="task-modal-goals" id="create-task-goals"></div>
+            </div>
+          </section>
 
-        <!-- Buttons -->
-        <div class="button-row">
-            <button type="submit" class="btn btn-primary">
-                Create Task
-            </button>
-            <button type="button" class="btn btn-secondary" onclick="closeModal()">
-                Cancel
-            </button>
+          <section class="task-modal-timing">
+            <h3>Timing</h3>
+            <label>Schedule
+              <input type="datetime-local" name="scheduled_datetime" id="create-scheduled-datetime"
+                     onchange="updateScheduleDependentOptions('create')">
+            </label>
+            <label>Due
+              <input type="datetime-local" name="deadline">
+            </label>
+            <label>Duration (hours)
+              <input type="number" name="estimated_duration" step="0.5" placeholder="0.0">
+            </label>
+          </section>
+
+          <section>
+            <h3>Task options</h3>
+            <div class="task-modal-options">
+              <label id="create-fixed-time-label">
+                <input type="checkbox" name="fixed_time" id="create-fixed-time-checkbox" onchange="updateCreateTaskStatusAndGoals()">Event
+              </label>
+              <label><input type="checkbox" name="awaiting" onchange="updateCreateTaskStatusAndGoals()">Delegated</label>
+              <label><input type="checkbox" name="unknown_dependencies" onchange="updateCreateTaskStatusAndGoals()">Goal</label>
+              {{ recurrence_settings(compact=true) }}
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <input type="hidden" name="redirect_view" id="redirect-view-input" value="kanban">
+
+      <footer class="task-modal-footer">
+        <span></span>
+        <div class="task-modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create task</button>
         </div>
+      </footer>
     </form>
   </div>
 
@@ -2282,13 +2240,13 @@
     <div id="flowchart-view" style="display:none; flex:1; flex-direction:column; height:100%;">
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
         <div style="display:flex; align-items:center; gap:6px;">
-          <label for="edge-filter" style="font-size:13px; color:#555;">Edges:</label>
+          <label for="edge-filter" style="font-size:12px; color:#555;">Edges:</label>
           <select id="edge-filter" onchange="applyEdgeFilter()">
             <option value="transitive">Transitive</option>
             <option value="all">All</option>
           </select>
         </div>
-        <button type="button" class="btn btn-secondary" onclick="resetFlowchartLayout()">Reset layout</button>
+        <button id="flowchart-fit" type="button" class="btn btn-secondary" onclick="resetFlowchartLayout()">Fit to page</button>
         <div id="redundant-edge-legend" class="graph-legend" style="display:none;">
           <div style="width:20px; height:3px; background:#c62828;"></div>
           <span>Redundant</span>
@@ -2758,8 +2716,7 @@
     function changeGoals() {
       localStorage.setItem(goalKey, JSON.stringify([...selectedGoals]));
       updateGoalLabel();
-      if (currentView === 'flowchart') refreshFlowchart();
-      else if (currentView === 'kanban') refreshKanban();
+      if (currentView === 'kanban') refreshKanban();
     }
 
     function syncGoals(items) {
@@ -2872,10 +2829,7 @@
     afterBoardUpdate();
     return {
       show(view) {
-        bar.hidden = view !== 'kanban' && view !== 'flowchart';
-        categories.hidden = view !== 'kanban';
-        completion.hidden = view !== 'kanban';
-        dateMenu.hidden = view !== 'kanban';
+        bar.hidden = view !== 'kanban';
         goals.open = false;
         categories.open = false;
         dateMenu.open = false;
@@ -2935,7 +2889,6 @@
   }
 
   let flowchartRefresh;
-  let renderedGoalQuery = null;
 
   function showFlowchartMessage(container, text) {
     const message = document.createElement('p');
@@ -2951,14 +2904,10 @@
     const container = document.getElementById('flowchart-container');
 
     try {
-      const response = await fetch('/api/graph-data' + taskFilters.query(), {signal: request.signal});
+      const response = await fetch('/api/graph-data', {signal: request.signal});
       if (!response.ok) throw new Error('Could not load the DAG.');
       const data = await response.json();
       if (request.signal.aborted || currentView !== 'flowchart') return;
-      taskFilters.syncGoals(data.goals);
-      const query = taskFilters.query();
-      const goalFilterChanged = renderedGoalQuery !== query;
-      renderedGoalQuery = query;
       flowchartData = data;
 
       deselectEdge();
@@ -2971,9 +2920,7 @@
         flowchartG = null;
         flowchartNodes = [];
         flowchartEdges = [];
-        showFlowchartMessage(container, query
-          ? 'No DAG tasks match the selected goals.'
-          : 'Create a goal and link its tasks to see them on the DAG.');
+        showFlowchartMessage(container, 'Create a goal and link its tasks to see them on the DAG.');
         return;
       }
 
@@ -2982,7 +2929,7 @@
         initFlowchart();
       } else {
         drawFlowchartLayout();
-        if (fitOnOpen || goalFilterChanged) fitFlowchart({animate: !fitOnOpen});
+        if (fitOnOpen) fitFlowchart({animate: false});
       }
     } catch (error) {
       if (error.name === 'AbortError') return;
@@ -4739,24 +4686,22 @@ function getTaskSortRank(task) {
     const container = document.getElementById('create-deps-container');
     container.innerHTML = '';
 
+    document.getElementById('create-dependencies-count').textContent = selectedCreateDeps.size;
     if (selectedCreateDeps.size === 0) {
-      container.innerHTML = '<div class="view-field-value">None</div>';
+      container.innerHTML = '<p class="task-relationship-empty">None</p>';
       updateCreateTaskStatusAndGoals();
       return;
     }
 
     // Create a list of selected dependencies
     const ul = document.createElement('ul');
-    ul.className = 'dependency-list';
-    ul.style.maxHeight = '120px';
-    ul.style.overflowY = 'auto';
+    ul.className = 'task-relationship-list';
 
     selectedCreateDeps.forEach(id => {
       // Find task info from allTasksForCreateDeps
       const task = allTasksForCreateDeps.find(t => t.id === id);
       if (task) {
         const li = document.createElement('li');
-        li.className = `dep-status-${task.status}`;
         li.innerHTML = `<span>${escapeHtml(task.title)}</span>`;
         ul.appendChild(li);
       }
@@ -4860,22 +4805,20 @@ function getTaskSortRank(task) {
     const container = document.getElementById('create-dependents-container');
     container.innerHTML = '';
 
+    document.getElementById('create-dependents-count').textContent = selectedCreateDependents.size;
     if (selectedCreateDependents.size === 0) {
-      container.innerHTML = '<div class="view-field-value">None</div>';
+      container.innerHTML = '<p class="task-relationship-empty">None</p>';
       updateCreateTaskStatusAndGoals();
       return;
     }
 
     const ul = document.createElement('ul');
-    ul.className = 'dependency-list';
-    ul.style.maxHeight = '120px';
-    ul.style.overflowY = 'auto';
+    ul.className = 'task-relationship-list';
 
     selectedCreateDependents.forEach(id => {
       const task = allTasksForCreateDependents.find(t => t.id === id);
       if (task) {
         const li = document.createElement('li');
-        li.className = `dep-status-${task.status}`;
         li.innerHTML = `<span>${escapeHtml(task.title)}</span>`;
         ul.appendChild(li);
       }
@@ -4891,6 +4834,8 @@ function getTaskSortRank(task) {
     container.insertBefore(ul, container.firstChild);
     updateCreateTaskStatusAndGoals();
   }
+
+  const GOAL_ICON = {{ icon('goal', 14) | tojson }};
 
   // Update status and goals based on selected dependencies and dependents
   function updateCreateTaskStatusAndGoals() {
@@ -4943,13 +4888,10 @@ function getTaskSortRank(task) {
     });
 
     // Update goals display
-    if (goals.length > 0) {
-      goalsContainer.innerHTML = goals.map(g =>
-        `<span class="label-goal">${escapeHtml(g.title)}</span>`
-      ).join(' ');
-    } else {
-      goalsContainer.innerHTML = '<span style="color:#999; font-size:12px;">None</span>';
-    }
+    goalsContainer.innerHTML = goals.map(g =>
+      `<span class="task-modal-goal">${GOAL_ICON}${escapeHtml(g.title)}</span>`
+    ).join('');
+    document.getElementById('create-task-goals-section').hidden = goals.length === 0;
   }
 
   // Reset create deps and dependents when modal opens
@@ -5068,7 +5010,7 @@ function getTaskSortRank(task) {
 <script src="{{ url_for('static', filename='task_categories.js', v='category-menu') }}"></script>
 <script src="{{ url_for('static', filename='habits.js', v='habit-warning') }}"></script>
 <script src="{{ url_for('static', filename='dag-layout.js', v='kanban-labels') }}"></script>
-<script src="{{ url_for('static', filename='chat.js', v='temporary-dag-layout') }}"></script>
+<script src="{{ url_for('static', filename='chat.js', v='dag-no-goal-filter') }}"></script>
 
 </body>
 </html>

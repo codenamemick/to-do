@@ -1,5 +1,19 @@
 # To do list app
 
+## Run the app and bot
+
+Open two terminals and run one command in each. Start the app first.
+
+```bash
+# Terminal 1: the app, at http://localhost:5050
+cd ~/to-do && venv/bin/python app.py
+
+# Terminal 2: the Telegram bot
+cd ~/to-do && venv/bin/python telegram_bot.py
+```
+
+Stop either one with Ctrl+C.
+
 A personal task and project management app built with Flask. Manage complex projects with dependency tracking, visualise task relationships, and plan your schedule — all in one place.
 
 ## Features
@@ -76,6 +90,10 @@ Message the app from your phone to log habits in plain language, for example “
 “vaped yesterday”. Qwen matches the message to your active habits and records a pass or fail for the right day.
 Messages that aren’t habit reports go to the app’s assistant. Send “undo” to remove the last entries it logged.
 
+The bot never changes tasks without asking. When you ask it to create, edit, complete or link tasks, it works out
+the change without saving it, shows you what it will do, and only saves it when you tap Confirm. Habit entries
+are logged straight away, and “undo” removes them.
+
 Voice notes work too. The bot transcribes them on the Mac with the same Whisper setup as chat dictation
 (see above), replies with what it heard, then handles the text as if you had typed it. Only the first 60
 seconds are transcribed.
@@ -94,17 +112,26 @@ The bot polls Telegram, so the app doesn’t need a public URL. It only answers 
 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS` (comma-separated) and `TODO_APP_URL` override the file.
 The bot only works while the app, Ollama and the bot are all running.
 
+### Daily plan
+
+At 07:30 the bot sends the tasks scheduled for today, due today or overdue, plus scheduled tasks from the last
+week that aren’t done, then asks what else you’re working on. If nothing is scheduled, it assumes your list is out
+of date and asks what you’re working on.
+
+Reply in your own words, by text or voice. The bot matches each plan to your tasks by meaning, then asks with
+buttons before scheduling a match for today or creating a task it can’t find. Habits are recognised and left
+alone, and fixed-time events keep their time. It keeps asking “Anything else you’re doing today?” until you tap
+“That’s it for today” or say something like “that’s it”, then sends a summary of today’s plan.
+
+- `/plan` starts planning at any time. `/morning` shows today’s scheduled tasks now.
+- If the Mac was asleep at 07:30, the message is sent when the bot next runs before midday.
+- Change the time with `"morning_time": "08:00"` in `instance/telegram.json` (or `TELEGRAM_MORNING_TIME`), then
+  restart the bot. The bot records the last day it sent the message in `instance/telegram_state.json`.
+
 ### Running the app and bot
 
-The bot needs the app and Ollama running. Use two terminals:
-
-```bash
-# Terminal 1: the app, at http://localhost:5050
-cd ~/to-do && venv/bin/python app.py
-
-# Terminal 2: the Telegram bot
-cd ~/to-do && venv/bin/python telegram_bot.py
-```
+The commands are under [Run the app and bot](#run-the-app-and-bot) at the top of this README. The bot needs the
+app and Ollama running.
 
 Ollama runs in the background once installed. Check it with `ollama list`, which should show `qwen3.5:9b`.
 Stop either process with Ctrl+C. Run only one copy of the bot: a second copy makes Telegram return

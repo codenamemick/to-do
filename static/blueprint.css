@@ -217,9 +217,12 @@ select.task-filter[hidden] {
 
 .kanban-column-header h4 {
   display: flex;
+  flex: 1;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  padding: 0;
+  /* Room for the + button on the right, mirrored on the left, so the title sits in the column's centre. */
+  padding: 0 0 0 25px;
   color: var(--blueprint-text);
   font: 650 15px/1.25 "SF Mono", Menlo, Consolas, monospace;
 }
@@ -467,4 +470,8 @@ select.task-filter[hidden] {
   border-color: var(--blueprint-border);
   background: var(--blueprint-surface);
   color: var(--blueprint-text);
+}
+
+#flowchart-fit {
+  font-size: 12px;
 }

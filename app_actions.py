@@ -37,7 +37,7 @@ VIEW_TOOLS = [
         "zoom": {"type": "string", "enum": ["in", "out", "fit"]},
     }, ["view"]),
     task_tool("show_task", "Open an existing task's details in the app.", {"task": TASK_REFERENCE}, ["task"]),
-    task_tool("show_task_filters", "Change the Kanban completion filter or filter Kanban and DAG by exact goal names.", {
+    task_tool("show_task_filters", "Change the Kanban completion filter or filter Kanban by exact goal names.", {
         "completion": {"type": "string", "enum": ["todo", "done", "missed", "all"]},
         "goals": {"type": "array", "items": TASK_REFERENCE,
                   "description": "An empty array clears the goals filter."},
