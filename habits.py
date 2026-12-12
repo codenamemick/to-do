@@ -52,6 +52,7 @@ def task_rows(start, end, generate_recurrences):
         rows.append({
             "id": task.id, "title": task.title, "active": active, "schedule": schedule if active else "Inactive",
             "planned": {occurrence.date().isoformat() for occurrence in planned}, "completed": by_task[task.id],
+            "upstream": task.upstream_count, "downstream": task.downstream_count,
         })
     return rows
 

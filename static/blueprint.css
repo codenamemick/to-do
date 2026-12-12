@@ -235,8 +235,7 @@ select.task-filter[hidden] {
   color: var(--blueprint-muted);
 }
 
-.kanban-column-add:hover,
-.kanban-column.drag-over .kanban-column-body {
+.kanban-column-add:hover {
   background: var(--blueprint-highlight);
 }
 
@@ -596,4 +595,14 @@ select.task-filter[hidden] {
 
 #flowchart-toolbar .task-filter-bar {
   margin: 0;
+}
+
+/* To do and Goals pages: a single column of cards. */
+#kanban-inner {
+  min-width: 0;
+}
+
+#kanban-inner > .board-page {
+  flex: 0 1 720px;
+  width: auto;
 }

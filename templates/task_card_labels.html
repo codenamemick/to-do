@@ -37,12 +37,7 @@
 {% endif %}
 {% endmacro %}
 
-{% macro task_labels(task, now, urgent_cutoff, include_categories=true) %}
-  <div class="kanban-card-labels">
-    {% if include_categories %}{{ category_labels(task) }}{% endif %}
-
-    {% set upstream = task.get_upstream_count() %}
-    {% set downstream = task.get_downstream_count() %}
+{% macro relationship_counts(upstream, downstream) %}
     {% if upstream > 0 %}
       <span class="task-label relationship-count label-dependencies" title="Dependencies"
             role="img" aria-label="{{ upstream }} {{ 'dependency' if upstream == 1 else 'dependencies' }}">{{ icon('dependency', 12) }}{{ upstream }}</span>
@@ -51,6 +46,13 @@
       <span class="task-label relationship-count label-dependents" title="Dependents"
             role="img" aria-label="{{ downstream }} {{ 'dependent' if downstream == 1 else 'dependents' }}">{{ icon('dependent', 12) }}{{ downstream }}</span>
     {% endif %}
+{% endmacro %}
+
+{% macro task_labels(task, now, urgent_cutoff, include_categories=true) %}
+  <div class="kanban-card-labels">
+    {% if include_categories %}{{ category_labels(task) }}{% endif %}
+
+    {{ relationship_counts(task.get_upstream_count(), task.get_downstream_count()) }}
 
 
     {% if task.scheduled_datetime %}

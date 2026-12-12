@@ -6,8 +6,7 @@
 {% set type_icons = {'Free': 'kanban', 'Habits': 'habits', 'Goal': 'goal'} %}
 
 {% macro task_card(task, completion) %}
-  <li data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})"
-    {% if task.status in ('Free', 'Blocked') %}draggable="true" data-source-status="{{ task.status }}"{% endif %}>
+  <li data-task-id="{{ task.id }}" onclick="openTask({{ task.id }})">
     <div class="kanban-card-header">
       {{ task_status_icons(task, completion) }}
       <span class="task-title">{{ task.title }}</span>
@@ -22,28 +21,10 @@
   </li>
 {% endmacro %}
 
-{% macro habit_completion_card(task, instance, completion) %}
-  <li data-habit-completion-id="{{ instance.id }}">
-    <button type="button" class="kanban-habit-entry" onclick="openHabitCompletionDetails({{ instance.id }}, this)">
-      {% if instance.outcome == 'missed' %}
-      <span class="habit-missed-label"><span aria-hidden="true">✕</span> Missed</span>
-      {% elif completion == 'all' %}
-      <span role="img" aria-label="Completed" title="Completed">✅</span>
-      {% endif %}
-      <span class="task-title">{{ instance.title }}</span>
-    </button>
-    {% if task.categories %}
-    <div class="kanban-card-labels">{{ category_labels(task) }}</div>
-    {% endif %}
-  </li>
-{% endmacro %}
 
-{% for status, label, add_label in [
-  ('Free', 'Actions', 'Add action'),
-  ('Habits', 'Habits', 'Add habit'),
-  ('Goal', 'Goals', 'Add goal')
-] %}
-<div class="kanban-column" data-status="{{ status }}">
+{# One page at a time: To do (actions) or Goals. Habits live on the Habits page. #}
+{% set status, label, add_label = ('Goal', 'Goals', 'Add goal') if board_page == 'goals' else ('Free', 'To do', 'Add action') %}
+<div class="kanban-column board-page" data-status="{{ status }}">
   <div class="kanban-column-header">
     <h4>{{ icon(type_icons[status]) }}{{ label }}</h4>
     <button type="button" class="kanban-column-add" aria-label="{{ add_label }}" title="{{ add_label }}"
@@ -56,14 +37,9 @@
       {% endfor %}
       {% if status == 'Free' %}
         {% for completed_at, task, instance in completed_actions %}
-          {% if instance %}
-          {{ habit_completion_card(task, instance, completion) }}
-          {% else %}
           {{ task_card(task, completion) }}
-          {% endif %}
         {% endfor %}
       {% endif %}
     </ul>
   </div>
 </div>
-{% endfor %}

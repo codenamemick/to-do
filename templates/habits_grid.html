@@ -1,3 +1,4 @@
+{% from 'task_card_labels.html' import relationship_counts %}
 <div data-start="{{ start.isoformat() }}" data-end="{{ end.isoformat() }}">
   {% if rows %}
   <table class="habits-grid-table">
@@ -19,6 +20,9 @@
       <tr>
         <th scope="row" class="habits-name-cell">
           <button type="button" class="habits-task-link" data-habit-task="{{ habit.id }}">{{ habit.title }}</button>
+          {% if habit.upstream or habit.downstream %}
+          <span class="kanban-card-labels habits-counts">{{ relationship_counts(habit.upstream, habit.downstream) }}</span>
+          {% endif %}
         </th>
         {% for day in dates %}
         {% set key = day.isoformat() %}

@@ -168,7 +168,7 @@
   z-index: 1;
   min-width: 180px;
   max-width: 240px;
-  padding: 0 12px 0 16px;
+  padding: 6px 12px 6px 16px;
   border-right: 1px solid var(--blueprint-border);
   text-align: left;
 }
@@ -306,4 +306,10 @@ td:is(:hover, :focus-within) > .habits-backfill .habits-pick {
   color: #a12632;
   font-size: 11px;
   white-space: nowrap;
+}
+
+.habits-counts {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
 }

@@ -182,23 +182,20 @@ def ordered_kanban_actions(tasks, urgent_cutoff):
 
 
 def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(), include_uncategorized=False,
-                         outcome_date=None):
+                         outcome_date=None, page="todo"):
     """Build the context dict needed to render kanban columns."""
     kanban_now = datetime.now()
     urgent_cutoff = kanban_now + timedelta(hours=24)
-    if completion not in ("todo", "done", "missed", "all"):
+    # Habits live only on the Habits page; the To do and Goals pages use the Free and Goal columns.
+    if completion not in ("todo", "done", "all"):
         completion = "todo"
-    columns = {"Free": [], "Goal": [], "Habits": []}
+    columns = {"Free": [], "Goal": []}
     completed_actions = []
     if completion == "todo" or (completion == "all" and outcome_date is None):
         columns["Free"] = ordered_kanban_actions(tasks, urgent_cutoff)
         columns["Goal"] = sorted(
             (task for task in tasks if task.status == "Goal" and not task.recurring),
             key=goal_priority,
-        )
-        columns["Habits"] = sorted(
-            (task for task in tasks if task.recurring and task.status != "Complete"),
-            key=dependency_priority,
         )
     related = related_task_ids(tasks, goal_ids) if goal_ids else None
     categories = Category.query.order_by(Category.name_key).all()
@@ -222,20 +219,11 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
         completed = [(stamp, task) for stamp, task in completed if stamp is not None]
         for completed_at, task in sorted(completed, key=lambda item: item[0], reverse=True):
             if task.recurring:
-                columns["Habits"].append(task)
-            elif task.base_status == "Goal":
+                continue
+            if task.base_status == "Goal":
                 columns["Goal"].append(task)
             else:
                 completed_actions.append((completed_at, task, None))
-    if completion != "todo" and visible_tasks:
-        habit_logs = HabitCompletion.query.filter(HabitCompletion.task_id.in_(list(visible_tasks)))
-        if completion != "all":
-            habit_logs = habit_logs.filter_by(outcome="missed" if completion == "missed" else "completed")
-        if outcome_date:
-            habit_logs = habit_logs.filter(HabitCompletion.completed_at.between(
-                datetime.combine(outcome_date, time.min), datetime.combine(outcome_date, time.max),
-            ))
-        completed_actions.extend((log.completed_at, visible_tasks[log.task_id], log) for log in habit_logs)
     completed_actions.sort(key=lambda item: item[0], reverse=True)
     category_options = [{"id": "none", "name": "None", "colors": ("#ebebeb", "#363636")}]
     category_options.extend(
@@ -243,7 +231,7 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
     )
     return dict(tasks=tasks, kanban_columns=columns, completed_actions=completed_actions, goal_options=goal_filter_options(tasks),
                 category_options=category_options, completion=completion,
-                kanban_now=kanban_now, urgent_cutoff=urgent_cutoff)
+                kanban_now=kanban_now, urgent_cutoff=urgent_cutoff, board_page="goals" if page == "goals" else "todo")
 
 
 # Home
@@ -713,6 +701,7 @@ def kanban_partial():
         category_ids=request.args.getlist("category_id", type=int),
         include_uncategorized="none" in request.args.getlist("category_id"),
         outcome_date=outcome_date,
+        page=request.args.get("page", "todo"),
     )
     return render_template("kanban_partial.html", **ctx)
 
@@ -971,7 +960,7 @@ def create_task():
         return jsonify({"success": True, "task_id": task.id, "task_title": task.title})
 
     # Redirect back to the view the user was on
-    redirect_view = request.form.get("redirect_view", "kanban")
+    redirect_view = request.form.get("redirect_view", "todo")
     return redirect(f"/?view={redirect_view}")
 
 

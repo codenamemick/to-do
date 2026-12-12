@@ -5,7 +5,7 @@
   <title>PM Tool</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="{{ url_for('static', filename='wiki.css', v='white-and-blue') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='habits.css', v='habit-header-size') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='habits.css', v='habit-counts') }}">
 
   <!-- Google Fonts - Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1875,7 +1875,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='dag-toolbar-row') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='board-column') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='create-modal') }}">
 </head>
 
@@ -1905,7 +1905,7 @@
              max-height:300px; overflow-y:auto; z-index:1000; box-shadow:0 4px 12px rgba(0,0,0,0.15);">
         </div>
       </div>
-      <button id="main-add-button" class="btn btn-primary" onclick="openModal(currentView === 'habits' ? 'Habits' : undefined)">
+      <button id="main-add-button" class="btn btn-primary" onclick="openModal(currentView === 'habits' ? 'Habits' : currentView === 'goals' ? 'Goal' : undefined)">
         + Add Task
       </button>
     </div>
@@ -2011,7 +2011,7 @@
         </aside>
       </div>
 
-      <input type="hidden" name="redirect_view" id="redirect-view-input" value="kanban">
+      <input type="hidden" name="redirect_view" id="redirect-view-input" value="todo">
 
       <footer class="task-modal-footer">
         <span></span>
@@ -2026,11 +2026,11 @@
 
   <div id="app-workspace" class="app-workspace">
     <nav id="view-navigation" class="view-navigation" aria-label="Views" hidden>
-      {% for view, label in [
-        ('kanban', 'Kanban'), ('habits', 'Habits'), ('calendar', 'Calendar'),
-        ('flowchart', 'DAG'), ('wiki', 'Wiki')
+      {% for view, label, view_icon in [
+        ('todo', 'To do', 'kanban'), ('goals', 'Goals', 'goal'), ('habits', 'Habits', 'habits'),
+        ('calendar', 'Calendar', 'calendar'), ('flowchart', 'DAG', 'flowchart'), ('wiki', 'Wiki', 'wiki')
       ] %}
-      <button type="button" class="btn" data-view="{{ view }}">{{ icon(view) }}{{ label }}</button>
+      <button type="button" class="btn" data-view="{{ view }}">{{ icon(view_icon) }}{{ label }}</button>
       {% endfor %}
     </nav>
   <!-- Task views -->
@@ -2049,13 +2049,12 @@
       <select id="completion-filter" class="task-filter" aria-label="Task completion">
         <option value="todo">To do</option>
         <option value="done">Done</option>
-        <option value="missed">Missed</option>
         <option value="all">All</option>
       </select>
       <details id="outcome-date-filter" class="task-filter">
-        <summary id="outcome-date-label">Date completed or missed</summary>
+        <summary id="outcome-date-label">Date completed</summary>
         <div class="task-filter-panel">
-          <input id="outcome-date" type="date" aria-label="Date completed or missed">
+          <input id="outcome-date" type="date" aria-label="Date completed">
           <button id="outcome-date-reset" class="btn btn-secondary" type="button">Clear date</button>
         </div>
       </details>
@@ -2273,7 +2272,12 @@
 
 <script>
   function viewFromURL() {
-    return new URLSearchParams(window.location.search).get('view') || 'kanban';
+    return new URLSearchParams(window.location.search).get('view') || 'todo';
+  }
+
+  // The To do and Goals pages share the board view (#kanban-view, /kanban-partial).
+  function isBoardView(view) {
+    return view === 'todo' || view === 'goals';
   }
 
   let currentView = viewFromURL();
@@ -2342,8 +2346,6 @@
   let calendarInstance = null;
 
   document.addEventListener('DOMContentLoaded', function() {
-    // Kanban drag and drop
-    initKanbanDragDrop();
 
     // Restore pending toasts after page reload
     completeToast.restoreFromStorage();
@@ -2408,7 +2410,8 @@
   function showView(view, updateURL = true) {
     // Redirect old view names
     if (view === 'graph') view = 'flowchart';
-    if (!['calendar', 'kanban', 'flowchart', 'wiki', 'habits'].includes(view)) view = 'kanban';
+    if (view === 'kanban') view = 'todo';
+    if (!['calendar', 'todo', 'goals', 'flowchart', 'wiki', 'habits'].includes(view)) view = 'todo';
 
     const enteringDAG = view === 'flowchart' && currentView !== 'flowchart';
     currentView = view;
@@ -2419,7 +2422,8 @@
     document.getElementById('flowchart-view').style.display = 'none';
     document.getElementById('wiki-view').hidden = view !== 'wiki';
     document.getElementById('habits-view').hidden = view !== 'habits';
-    document.getElementById('main-add-button').textContent = view === 'habits' ? '+ Add Habit' : '+ Add Task';
+    document.getElementById('main-add-button').textContent =
+      view === 'habits' ? '+ Add Habit' : view === 'goals' ? '+ Add Goal' : '+ Add Task';
     taskFilters.show(view);
     navigationButtons.forEach(button => {
       if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
@@ -2432,7 +2436,7 @@
       if (calendarInstance) {
         calendarInstance.updateSize();
       }
-    } else if (view === 'kanban') {
+    } else if (isBoardView(view)) {
       document.getElementById('kanban-view').style.display = 'flex';
       refreshKanban();
     } else if (view === 'flowchart') {
@@ -2441,7 +2445,7 @@
 
     if (updateURL) {
       const url = new URL(window.location.href);
-      if (view === 'kanban') url.searchParams.delete('view');
+      if (view === 'todo') url.searchParams.delete('view');
       else url.searchParams.set('view', view);
       if (url.href !== window.location.href) window.history.pushState(null, '', url);
     }
@@ -2577,14 +2581,14 @@
     function updateDateLabel() {
       dateLabel.textContent = outcomeDate.value && completion.value !== 'todo'
         ? 'Date · ' + outcomeDate.value
-        : 'Date completed or missed';
+        : 'Date completed';
     }
 
     function setCompletion(mode) {
       if (!completionModes.includes(mode)) return;
       completion.value = mode;
       updateDateLabel();
-      if (currentView === 'kanban') refreshKanban();
+      if (isBoardView(currentView)) refreshKanban();
     }
 
     completion.addEventListener('change', () => setCompletion(completion.value));
@@ -2617,7 +2621,7 @@
       localStorage.setItem(goalKey, JSON.stringify([...selectedGoals]));
       updateGoalLabel();
       if (currentView === 'flowchart') refreshFlowchart();
-      else if (currentView === 'kanban') refreshKanban();
+      else if (isBoardView(currentView)) refreshKanban();
     }
 
     function syncGoals(items) {
@@ -2734,13 +2738,13 @@
     afterBoardUpdate();
     return {
       show(view) {
-        bar.hidden = view !== 'kanban' && view !== 'flowchart';
+        bar.hidden = !isBoardView(view) && view !== 'flowchart';
         // On the DAG the filter sits in the same row as the Edges and Fit to page controls.
         if (view === 'flowchart') flowchartToolbar.prepend(bar);
         else barHome.after(bar);
-        categories.hidden = view !== 'kanban';
-        completion.hidden = view !== 'kanban';
-        dateMenu.hidden = view !== 'kanban';
+        categories.hidden = !isBoardView(view);
+        completion.hidden = !isBoardView(view);
+        dateMenu.hidden = !isBoardView(view);
         types.hidden = view !== 'flowchart';
         types.open = false;
         goals.open = false;
@@ -2753,6 +2757,7 @@
         if (!kanban) {
           [...selectedTypes].sort().forEach(type => params.append('type', type));
         } else {
+          params.set('page', currentView === 'goals' ? 'goals' : 'todo');
           params.set('completion', completion.value);
           if (completion.value !== 'todo' && outcomeDate.value) params.set('outcome_date', outcomeDate.value);
           [...selectedCategories].sort().forEach(id => params.append('category_id', id));
@@ -2782,7 +2787,7 @@
       const response = await fetch('/kanban-partial' + taskFilters.query(true), {signal: request.signal});
       if (!response.ok) throw new Error('Could not load Kanban.');
       const html = await response.text();
-      if (request.signal.aborted || currentView !== 'kanban') return;
+      if (request.signal.aborted || !isBoardView(currentView)) return;
       const board = document.getElementById('kanban-inner');
       const scrollPositions = new Map();
       if (preserveScroll) {
@@ -2797,7 +2802,6 @@
           column.querySelector('.kanban-column-body').scrollTop = scrollPositions.get(column.dataset.status) ?? 0;
         }
       }
-      initKanbanDragDrop();
     } catch (error) {
       if (error.name !== 'AbortError') console.error('Error refreshing kanban:', error);
     }
@@ -3909,69 +3913,6 @@
     }
   }
 
-  // Drag and drop for kanban
-  let draggedTaskId = null;
-  let draggedSourceStatus = null;
-
-
-  function initKanbanDragDrop() {
-    // Add drag event listeners to draggable items
-    document.querySelectorAll('.kanban-column li[draggable="true"]').forEach(item => {
-      item.addEventListener('dragstart', handleDragStart);
-      item.addEventListener('dragend', handleDragEnd);
-    });
-
-    // Add drop zone listeners to Goals column (for blocked tasks)
-    const goalColumn = document.querySelector('.kanban-column[data-status="Goal"]');
-    if (goalColumn) {
-      goalColumn.addEventListener('dragover', handleDragOver);
-      goalColumn.addEventListener('dragleave', handleDragLeave);
-      goalColumn.addEventListener('drop', handleDropToGoal);
-    }
-  }
-
-  function handleDragStart(e) {
-    draggedTaskId = e.target.dataset.taskId;
-    draggedSourceStatus = e.target.dataset.sourceStatus || null;
-    e.target.classList.add('dragging');
-    e.dataTransfer.effectAllowed = 'move';
-  }
-
-  function handleDragEnd(e) {
-    e.target.classList.remove('dragging');
-    document.querySelectorAll('.kanban-column').forEach(col => {
-      col.classList.remove('drag-over');
-    });
-  }
-
-  function handleDragOver(e) {
-    // Only blocked cards can be dropped into Goals.
-    if (draggedSourceStatus === 'Blocked') {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      e.currentTarget.classList.add('drag-over');
-    }
-  }
-
-  function handleDragLeave(e) {
-    e.currentTarget.classList.remove('drag-over');
-  }
-
-  async function handleDropToGoal(e) {
-    e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
-
-    if (!draggedTaskId || draggedSourceStatus !== 'Blocked') return;
-
-    const result = await apiFetch(`/task/${draggedTaskId}/set-goal`,
-      { method: 'POST' }, 'Error setting task as goal');
-    if (result?.data?.success) await refreshKanban();
-    else if (result) alert('Failed to convert task to goal');
-
-    draggedTaskId = null;
-    draggedSourceStatus = null;
-  }
-
   // Track last completed task for undo (persisted in localStorage)
   // Generic toast system — one instance per toast element
   function ToastSystem(elementId, storageKey) {
@@ -4005,7 +3946,7 @@
         hide();
         if (currentView === 'flowchart') {
           await refreshFlowchart();
-        } else if (currentView === 'kanban') {
+        } else if (isBoardView(currentView)) {
           await refreshKanban();
         } else if (currentView === 'habits') {
           await habitsUI.show();
@@ -4142,7 +4083,7 @@
       notice.style.display = 'block';
       clearTimeout(habitCompletionToastTimer);
       habitCompletionToastTimer = setTimeout(() => { notice.style.display = 'none'; }, 4000);
-      if (currentView === 'kanban') await refreshKanban({preserveScroll: true});
+      if (isBoardView(currentView)) await refreshKanban({preserveScroll: true});
       else if (currentView === 'habits') await habitsUI.show();
     } catch (error) {
       habitCompletionError.textContent = error.message;
@@ -4160,7 +4101,7 @@
       if (data.habit_confirmation) {
         showHabitCompletion(data.habit_confirmation);
       } else if (data.success) {
-        if (currentView === 'kanban') {
+        if (isBoardView(currentView)) {
           closeModal();
           completeToast.setLastTaskId(data.task_id);
           completeToast.show();
@@ -4188,7 +4129,7 @@
           deleteToast.setLastTaskId(data.task_id);
           showDeleteToast();
           await refreshFlowchart();
-        } else if (currentView === 'kanban' || currentView === 'habits') {
+        } else if (isBoardView(currentView) || currentView === 'habits') {
           closeModal();
           deleteToast.setLastTaskId(data.task_id);
           showDeleteToast();
@@ -4220,7 +4161,7 @@
     if (!result) return;
 
     if (result.response.ok && result.data.success) {
-      if (currentView === 'kanban') await refreshKanban();
+      if (isBoardView(currentView)) await refreshKanban();
       else window.location.reload();
     } else {
       alert(result.data?.error || 'Failed to add dependency');
@@ -4231,7 +4172,7 @@
     const result = await apiFetch(`/task/${taskId}/remove-dependency/${dependsOnId}`,
       { method: 'POST' }, 'Failed to remove dependency');
     if (result?.response.ok) {
-      if (currentView === 'kanban') await refreshKanban();
+      if (isBoardView(currentView)) await refreshKanban();
       else window.location.reload();
     } else if (result) alert('Failed to remove dependency');
   }
@@ -4842,7 +4783,7 @@ function compareTasksForPicker(a, b) {
   document.getElementById('create-task-form').elements.recurring.addEventListener('change', updateCreateTaskStatusAndGoals);
 
   document.getElementById('create-task-form').addEventListener('submit', async function(event) {
-    if (!['flowchart', 'kanban', 'habits'].includes(currentView)) return;
+    if (!['flowchart', 'todo', 'goals', 'habits'].includes(currentView)) return;
 
     event.preventDefault();
     const form = this;
@@ -4875,7 +4816,7 @@ function compareTasksForPicker(a, b) {
   });
 
   document.getElementById('task-modal').addEventListener('submit', async function(event) {
-    if (!['flowchart', 'kanban', 'habits'].includes(currentView)) return;
+    if (!['flowchart', 'todo', 'goals', 'habits'].includes(currentView)) return;
 
     const form = event.target;
     if (!form.action || !form.action.includes('/update-task/')) return; // Only intercept update-task forms

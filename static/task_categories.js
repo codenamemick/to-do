@@ -148,7 +148,7 @@ function setupCategoryPicker(picker) {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || 'Could not rename this category.');
         updateOptionName(option, data.name);
-        if (currentView === 'kanban') refreshKanban({preserveScroll: true});
+        if (isBoardView(currentView)) refreshKanban({preserveScroll: true});
       } else {
         updateOptionName(option, name);
       }
@@ -197,7 +197,7 @@ function setupCategoryPicker(picker) {
         }
         updateCategoryColors();
         if (taskCategorySaves.get(taskId) === request) announce('Categories saved.');
-        if (currentView === 'kanban') refreshKanban({preserveScroll: true});
+        if (isBoardView(currentView)) refreshKanban({preserveScroll: true});
       })
       .catch(error => {
         if (pendingSelections.get(checkbox) !== request) return;
@@ -327,7 +327,7 @@ function setupCategoryPicker(picker) {
         deleteDialog.close();
         newCategory.focus();
         announce('Category deleted.');
-        if (currentView === 'kanban') refreshKanban({preserveScroll: true});
+        if (isBoardView(currentView)) refreshKanban({preserveScroll: true});
       } catch (error) {
         deleteError.textContent = error.message;
         deleteError.hidden = false;

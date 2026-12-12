@@ -129,7 +129,7 @@ const habitsUI = (() => {
       }
       refreshHabitWarning();
       if (currentView === 'habits') await show();
-      else if (currentView === 'kanban') await refreshKanban({preserveScroll: true});
+      else if (isBoardView(currentView)) await refreshKanban({preserveScroll: true});
     } catch (error) {
       showStatus(error.message);
     } finally {
