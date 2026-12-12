@@ -398,36 +398,181 @@ select.task-filter[hidden] {
   background: var(--blueprint-highlight);
 }
 
+/* Calendar: same look as the DAG (white canvas, blue-grey borders, node-style events). */
 #calendar {
   --fc-border-color: var(--blueprint-border);
+  --fc-page-bg-color: var(--blueprint-canvas);
+  --fc-neutral-bg-color: var(--blueprint-header);
+  --fc-today-bg-color: var(--blueprint-highlight);
+  --fc-now-indicator-color: var(--dag-goal-stroke);
+  color: var(--blueprint-text);
+  font-family: var(--app-font);
+}
+
+#calendar .fc-toolbar.fc-header-toolbar {
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+#calendar .fc-toolbar-chunk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#calendar .fc-toolbar-title {
+  color: var(--blueprint-text);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+#calendar .fc-button {
+  min-height: 33px;
+  padding: 6px 10px;
+  border: 1px solid var(--blueprint-control);
+  border-radius: 5px;
+  background: var(--blueprint-surface);
+  box-shadow: none;
+  color: var(--blueprint-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-transform: capitalize;
+}
+
+#calendar .fc-button-group > .fc-button {
+  border-radius: 0;
+}
+
+#calendar .fc-button-group > .fc-button:first-child {
+  border-radius: 5px 0 0 5px;
+}
+
+#calendar .fc-button-group > .fc-button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+
+#calendar .fc-button:hover:not(:disabled),
+#calendar .fc-button.fc-button-active {
+  border-color: var(--blueprint-control);
+  background: var(--blueprint-highlight);
+  color: var(--blueprint-text);
+}
+
+#calendar .fc-button:focus,
+#calendar .fc-button:active {
+  box-shadow: none;
+}
+
+#calendar .fc-button:focus-visible {
+  outline: 2px solid var(--blueprint-focus);
+  outline-offset: 1px;
+}
+
+#calendar .fc-button:disabled {
+  opacity: 0.55;
+}
+
+#calendar .fc-scrollgrid {
+  background: var(--blueprint-canvas);
 }
 
 #calendar .fc-col-header-cell {
   background: var(--blueprint-header);
 }
 
-#calendar .fc-daygrid-day {
-  background: var(--blueprint-surface);
+#calendar .fc-col-header-cell-cushion {
+  padding: 7px 4px;
 }
 
-#calendar .fc-daygrid-day:hover {
-  background: var(--blueprint-highlight);
+#calendar .fc-col-header-cell-cushion {
+  color: var(--blueprint-muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
-#calendar .fc-daygrid-day.fc-day-today {
-  background: var(--blueprint-highlight);
+#calendar .fc-daygrid-day-number {
+  padding: 6px 8px;
+  color: var(--blueprint-muted);
+  font-size: 12px;
 }
 
-#calendar .fc-button-primary {
-  border-color: var(--blueprint-control);
-  background: var(--blueprint-surface);
+#calendar .fc-day-other .fc-daygrid-day-number {
+  color: #a9b9cf;
+}
+
+#calendar .fc-day-today .fc-daygrid-day-number {
+  color: var(--blueprint-blue);
+  font-weight: 650;
+}
+
+#calendar :is(.fc-timegrid-slot-label, .fc-timegrid-axis) {
+  color: var(--blueprint-muted);
+  font-size: 11px;
+}
+
+/* Events look like DAG task nodes. */
+#calendar .calendar-task {
+  margin: 1px 4px;
+  padding: 3px 7px;
+  border: 1px solid var(--dag-free-stroke);
+  border-radius: 6px;
+  background: var(--dag-free-surface);
   color: var(--blueprint-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
-#calendar .fc-button-primary:is(:hover, .fc-button-active) {
-  border-color: var(--blueprint-focus);
+#calendar .calendar-task:hover {
   background: var(--blueprint-highlight);
+}
+
+#calendar .calendar-task :is(.fc-event-main, .fc-event-title) {
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#calendar .calendar-task .fc-event-time {
+  flex-shrink: 0;
+  margin-right: 5px;
+  overflow: visible;
+  color: var(--blueprint-muted);
+  font-weight: 500;
+}
+
+#calendar .fc-daygrid-event-dot {
+  display: none;
+}
+
+#calendar .calendar-status-goal {
+  border-color: var(--dag-goal-stroke);
+  background: var(--dag-goal-surface);
+}
+
+#calendar .calendar-status-blocked {
+  border-color: #d98a8a;
+}
+
+#calendar .calendar-status-complete {
+  border-color: var(--blueprint-border);
+  background: var(--blueprint-column);
+  color: var(--blueprint-muted);
+}
+
+#calendar .fc-popover {
+  border: 1px solid var(--blueprint-border);
+  border-radius: 8px;
+  box-shadow: 0 12px 24px rgba(23, 44, 76, 0.12);
+}
+
+#calendar .fc-popover-header {
+  background: var(--blueprint-header);
   color: var(--blueprint-text);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .wiki-view {

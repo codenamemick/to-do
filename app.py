@@ -239,7 +239,8 @@ def calendar_events_data():
         if not (task.recurring or task.scheduled_datetime):
             continue
 
-        task_color = STATUS_COLORS.get(task.status, '#2196f3')
+        # Styled like DAG nodes in blueprint.css, by status.
+        class_names = ['calendar-task', 'calendar-status-' + task.status.lower()]
 
         if task.recurring:
             # Generate recurring instances
@@ -249,8 +250,7 @@ def calendar_events_data():
                     'id': task.id,
                     'title': task.title,
                     'start': instance_date.isoformat(),
-                    'backgroundColor': task_color,
-                    'borderColor': task_color,
+                    'classNames': class_names,
                     'display': 'block',
                 })
         else:
@@ -259,8 +259,7 @@ def calendar_events_data():
                 'id': task.id,
                 'title': task.title,
                 'start': task.scheduled_datetime.isoformat(),
-                'backgroundColor': task_color,
-                'borderColor': task_color,
+                'classNames': class_names,
                 'display': 'block',
             })
 
