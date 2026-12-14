@@ -80,7 +80,6 @@ function setupCategoryPicker(picker) {
     swatch.setAttribute('aria-label', 'Color for ' + name);
     swatch.title = 'Change color for ' + name;
     option.querySelector('.category-rename').setAttribute('aria-label', 'Rename ' + name);
-    option.querySelector('.category-menu-trigger')?.setAttribute('aria-label', 'Options for ' + name);
   }
 
   function addOption(name, color, id) {
@@ -278,10 +277,6 @@ function setupCategoryPicker(picker) {
       event.preventDefault();
       if (event.clientX || event.clientY) openCategoryMenu(option, event.clientX, event.clientY);
       else openCategoryMenuAtChip(option);
-    });
-    options.addEventListener('click', event => {
-      const trigger = event.target.closest('.category-menu-trigger');
-      if (trigger) openCategoryMenuAtChip(trigger.closest('.category-option'));
     });
     options.addEventListener('keydown', event => {
       if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;

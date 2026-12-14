@@ -6,6 +6,14 @@ from datetime import datetime
 db = SQLAlchemy()
 
 
+STATUS_LABELS = {"Free": "To do", "Complete": "Done"}
+
+
+def status_label(status):
+    """The name a status is shown under: Free reads "To do" and Complete reads "Done"."""
+    return STATUS_LABELS.get(status, status)
+
+
 class StatusCache:
     """Request-scoped cache for computed statuses and counts."""
     _instance = None
@@ -79,6 +87,19 @@ class Category(db.Model):
 
 
 # Task table
+class Objective(db.Model):
+    """What a group of goals is for. Objectives live on the Goals page only: they aren't tasks and aren't in the DAG."""
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text)
+    deadline = db.Column(db.DateTime)
+    created_datetime = db.Column(db.DateTime)
+
+    @property
+    def open_goals(self):
+        return [task for task in self.tasks if not task.deleted and task.base_status == "Goal" and not task.is_complete]
+
+
 class Task(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), nullable=False)
@@ -130,6 +151,9 @@ class Task(db.Model):
         cascade="all, delete-orphan",
     )
     categories = db.relationship("Category", secondary=task_category, order_by="Category.name_key")
+    # Every goal belongs to an objective. Kept on the task, so a goal keeps its objective if it's reopened.
+    objective_id = db.Column(db.Integer, db.ForeignKey("objective.id"))
+    objective = db.relationship("Objective", backref=db.backref("tasks", lazy="select"))
 
     @property
     def is_complete(self):

@@ -7,7 +7,7 @@ from math import isfinite
 import re
 import unicodedata
 
-from models import CompletionRecord, StatusCache, Task, TaskDependency, db
+from models import Category, CompletionRecord, StatusCache, Task, TaskDependency, db, status_label
 
 
 class TaskActionError(Exception):
@@ -80,13 +80,81 @@ def task_reference(task):
     return {"id": task.id, "title": task.title}
 
 
-def task_summary(task):
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def repeat_text(task):
+    if not task.recurring:
+        return None
+    interval = task.recurrence_interval or 1
+    text = task.recurrence_frequency if interval == 1 else f"every {interval} {task.recurrence_frequency}"
+    days = [WEEKDAYS[int(day)] for day in (task.recurrence_days or "").split(",") if day.strip().isdigit() and int(day) < 7]
+    return text + (f" on {', '.join(days)}" if days else "")
+
+
+def completed_on(task):
+    ends = [record.end_time for record in task.completion_records if record.end_time]
+    return max(ends).isoformat(timespec="minutes") if ends else None
+
+
+def task_brief(task):
+    """The short form of a task used in lists."""
     return {
         **task_reference(task),
-        "status": "Deleted" if task.deleted else task.status,
-        "deadline": task.deadline.isoformat() if task.deadline else None,
-        "prerequisites": [task_reference(dependency) for dependency in task.incomplete_dependencies],
+        "status": "Deleted" if task.deleted else "Habit" if task.recurring and not task.is_complete
+        else status_label(task.status),
+        "scheduled": task.scheduled_datetime.isoformat(timespec="minutes") if task.scheduled_datetime else None,
+        "deadline": task.deadline.isoformat(timespec="minutes") if task.deadline else None,
+        "categories": [category.name for category in task.categories],
     }
+
+
+def task_summary(task):
+    """Everything the task's details show in the app, for the assistant."""
+    description = (task.description or "").strip()
+    open_dependents = [edge.task for edge in task.dependents
+                       if edge.task is not None and not edge.task.deleted and not edge.task.is_complete]
+    return {
+        **task_brief(task),
+        "event": bool(task.fixed_time),
+        "estimated_hours": task.estimated_duration,
+        "repeats": repeat_text(task),
+        "description": description[:400] + ("…" if len(description) > 400 else ""),
+        "prerequisites": [task_reference(dependency) for dependency in task.incomplete_dependencies],
+        "dependents": [task_reference(dependent) for dependent in open_dependents[:8]],
+        "goals": [task_reference(goal) for goal in task.get_downstream_goals()[:5]],
+        "completed": completed_on(task) if task.is_complete else None,
+        **({"objective": task.objective.title if task.objective else None} if task.base_status == "Goal" else {}),
+    }
+
+
+def find_categories(names):
+    """Existing categories by name, ignoring case. Only existing ones, so a typo can't make a new category."""
+    if not isinstance(names, list) or not all(isinstance(name, str) and name.strip() for name in names):
+        raise TaskActionError("Give category names as a list.")
+    categories = {category.name_key: category for category in Category.query.all()}
+    found, unknown = [], []
+    for name in names:
+        category = categories.get(name.strip().casefold())
+        (found.append(category) if category else unknown.append(name.strip()))
+    if unknown:
+        raise TaskActionError(f"No category called {', '.join(unknown)}. Categories: "
+                              + ", ".join(sorted(category.name for category in categories.values())) + ".")
+    return found
+
+
+def apply_categories(task, arguments):
+    """Add and remove categories named in the tool arguments. Returns whether anything changed."""
+    changed = False
+    for category in find_categories(arguments.get("add_categories", [])):
+        if category not in task.categories:
+            task.categories.append(category)
+            changed = True
+    for category in find_categories(arguments.get("remove_categories", [])):
+        if category in task.categories:
+            task.categories.remove(category)
+            changed = True
+    return changed
 
 
 def title_key(title):
@@ -468,12 +536,38 @@ TASK_EDIT_FIELDS = {
         "end_count": {"type": "integer"},
         "end_date": {"type": "string", "description": "YYYY-MM-DD."},
     }, "required": ["frequency"]},
+    "add_categories": {"type": "array", "items": {"type": "string"}, "description": "Existing category names to add."},
+    "remove_categories": {"type": "array", "items": {"type": "string"}, "description": "Category names to remove."},
 }
 
 TASK_SEARCH = task_tool(
     "find_tasks", "Search real app tasks by title words or partial wording, including minor typos.",
     {"query": {"type": "string"}, "deleted": {"type": "boolean", "description": "Find deleted tasks instead."}}, ["query"],
 )
+LIST_TASKS = task_tool(
+    "list_tasks", "List tasks by date or kind: scheduled (calendar tasks and events), due (deadlines), "
+    "completed, todo (ready actions in To do order), goals, habits (with their logged days), or categories (the "
+    "category names). Dates are YYYY-MM-DD; both default to a sensible range around today.", {
+        "kind": {"type": "string", "enum": ["scheduled", "due", "completed", "todo", "goals", "habits", "categories"]},
+        "start": {"type": "string", "description": "First day, YYYY-MM-DD."},
+        "end": {"type": "string", "description": "Last day, YYYY-MM-DD."},
+        "category": {"type": "string", "description": "Only tasks in this category."},
+        "habit": {"type": "string", "description": "For kind habits: only this habit."},
+    }, ["kind"],
+)
+TASK_READ_NAMES = {"find_tasks", "list_tasks"}
+CHANGE_HABIT_LOG = task_tool(
+    "change_habit_log", "Change or clear the logged outcome of a habit on one day, including past days.", {
+        "habit": TASK_REFERENCE,
+        "date": {"type": "string", "description": "YYYY-MM-DD."},
+        "outcome": {"type": "string", "enum": ["completed", "missed", "clear"]},
+        "note": {"type": "string", "description": "Optional short detail."},
+    }, ["habit", "date", "outcome"],
+)
+
+# Tools whose runners live in the app, which registers them here (they need app helpers this module can't import).
+APP_TOOL_RUNNERS = {}
+
 TASK_WRITES = [
     task_tool("create_task", "Create a real task or recurring habit in this app when the user directly asks.", {
         **TASK_EDIT_FIELDS,
@@ -497,6 +591,7 @@ TASK_WRITES = [
     task_tool("remove_task_dependency", "Remove a direct dependency from the first task.", {
         "task": TASK_REFERENCE, "prerequisite": TASK_REFERENCE,
     }, ["task", "prerequisite"]),
+    CHANGE_HABIT_LOG,
 ]
 TASK_WRITE_NAMES = {tool["function"]["name"] for tool in TASK_WRITES}
 
@@ -516,16 +611,44 @@ For a habit, use create_task with recurrence. Preserve a requested repeat schedu
 Blocked status is computed from dependencies and cannot be assigned directly."""
 
 
+AGREEMENT = re.compile(r"\A\s*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please(?: do)?|go ahead|do it|sounds good)\b", re.I)
+OFFER_WRITES = [
+    (r"\b(create|add|make)\b", "create_task"),
+    (r"\b(mark|complete|delegate|status)\b", "set_task_status"),
+    (r"\b(rename|edit|update|change|schedule|reschedule|deadline)\b", "edit_task"),
+    (r"\b(link|depend\w*|prerequisites?)\b", "add_task_dependency"),
+]
+
+
+def accepted_offer_writes(messages):
+    """The changes the assistant offered in its last reply, when the user's latest message agrees to them."""
+    if len(messages) < 2 or messages[-2].get("role") != "assistant" or not AGREEMENT.match(messages[-1]["content"]):
+        return set()
+    offer = messages[-2]["content"]
+    if "?" not in offer:
+        return set()
+    return {name for pattern, name in OFFER_WRITES if re.search(pattern, offer, re.I)}
+
+
+# Corrections to a habit's log that don't start with a command, such as "actually I missed BJJ yesterday".
+HABIT_LOG_FIX = re.compile(
+    r"\b(?:wrongly|by mistake|shouldn.?t (?:be|have been)|should (?:be|have been)|not (?:completed|missed)|"
+    r"(?:my|the|that|its|it.?s) (?:habit )?(?:log|logs|entry|entries)|logged (?:it|that|as)|actually i (?:missed|did))\b",
+    re.I)
+
+
 def requested_task_writes(text):
     if HABIT_LIST_REQUEST.match(text):
         return {"create_task"}
     direct = re.match(
         r"\A\s*(?:(?:ok(?:ay)?|yes|now)[,.:]?\s+)*(?:please\s+|(?:can|could|would|will)\s+you\s+|"
         r"(?:i want|i need)\s+you\s+to\s+)*(?:please\s+)?"
-        r"(create|add|make|mark|set|move|complete|delegate|link|remove|unlink|clear|put|change|edit|rename|update|schedule|reschedule|unschedule|repeat)\b",
+        r"(create|add|make|mark|set|move|complete|delegate|link|remove|unlink|clear|put|change|edit|rename|update|schedule|reschedule|unschedule|repeat|tag|categori[sz]e|fix|correct|delete|undo)\b",
         text, re.I,
     )
     if not direct:
+        if HABIT_LOG_FIX.search(text):
+            return {"change_habit_log"}
         return {"create_task"} if SINGLE_CREATE.match(text) else set()
     verb = direct[1].lower()
     rest = text[direct.end():]
@@ -549,9 +672,15 @@ def requested_task_writes(text):
         verb == "unlink" or re.search(r"\b(depend\w*|prerequisites?)\b", rest, re.I)
     ):
         writes.add("remove_task_dependency")
-    if verb in {"edit", "rename", "update", "schedule", "reschedule", "unschedule", "repeat"} or (
-        verb in {"remove", "clear", "set", "make", "move", "change", "add", "mark"}
-        and re.search(r"\b(symbols?|checkbox|checklist|prefix|title|description|deadline|due|duration|"
+    if re.search(r"\b(logs?|logged|entry|entries)\b", rest, re.I) or (
+        verb in {"mark", "set", "change", "fix", "correct", "clear", "remove", "delete", "undo"}
+        and re.search(r"\b(missed|habits?|yesterday|on (mon|tues|wednes|thurs|fri|satur|sun)day)\b", rest, re.I)
+    ):
+        writes.add("change_habit_log")
+    if verb in {"edit", "rename", "update", "schedule", "reschedule", "unschedule", "repeat", "tag", "categorise",
+                "categorize"} or (
+        verb in {"remove", "clear", "set", "make", "move", "change", "add", "mark", "put"}
+        and re.search(r"\b(categor\w*|tags?|symbols?|checkbox|checklist|prefix|title|description|deadline|due|duration|"
                       r"schedul\w*|event|fixed.time|repeat\w*|recurr\w*|estimated|minutes?|hours?)\b|\[[ xX]\]", rest, re.I)
         and not (writes & {"create_task", "add_task_dependency", "remove_task_dependency"})
     ):
@@ -590,6 +719,8 @@ def retried_task_edit(messages):
 def run_task_tool(name, arguments):
     if not isinstance(arguments, dict):
         raise TaskActionError("Tool arguments must be an object.")
+    if name in APP_TOOL_RUNNERS:
+        return APP_TOOL_RUNNERS[name](arguments)
     if name == "find_tasks":
         query = arguments.get("query")
         if not isinstance(query, str) or not query.strip():
@@ -610,6 +741,7 @@ def run_task_tool(name, arguments):
         task = new_task(title=clean_title(CHECKLIST_PREFIX.sub("", title, count=1)),
                         unknown_dependencies=status == "goal", awaiting=status == "awaiting", **fields)
         db.session.flush()
+        apply_categories(task, arguments)
         for prerequisite in prerequisites.values():
             connect_tasks(task, prerequisite)
         return {
@@ -626,9 +758,10 @@ def run_task_tool(name, arguments):
     task = resolve_task(arguments.get("task"), approximate=name == "edit_task")
     if name == "edit_task":
         fields = task_edits(arguments, task)
-        if not fields:
+        if not fields and not (arguments.get("add_categories") or arguments.get("remove_categories")):
             raise TaskActionError("Specify which task field to change.")
-        changed = update_task_fields(task, fields)
+        changed = update_task_fields(task, fields) if fields else False
+        changed = apply_categories(task, arguments) or changed
         message = f'Updated “{task.title}”.' if changed else f'“{task.title}” already has those values.'
         return {"message": message, "references": [task_reference(task)], "changed": changed}
     if name == "set_task_status":
@@ -645,7 +778,7 @@ def run_task_tool(name, arguments):
                 }
             if changed:
                 complete_task(task)
-            message = f'Marked “{task.title}” complete.' if changed else f'“{task.title}” is already complete.'
+            message = f'Marked “{task.title}” done.' if changed else f'“{task.title}” is already done.'
         else:
             if task.is_complete:
                 raise TaskActionError("Reopen the completed task in the app before changing its status.")
@@ -656,7 +789,7 @@ def run_task_tool(name, arguments):
                 task.awaiting = status == "awaiting"
                 task.fixed_time = False
                 StatusCache.clear()
-            actual = "Actions" if task.status == "Free" else task.status
+            actual = status_label(task.status)
             message = f'“{task.title}” is now in {actual}.'
             if task.status != target:
                 message += " Its dependencies determine that status."

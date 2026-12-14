@@ -468,29 +468,6 @@ button.task-modal-goal:hover {
   }
 }
 
-.category-menu-trigger {
-  display: inline-grid;
-  place-items: center;
-  align-self: stretch;
-  padding: 0 2px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--blueprint-muted);
-  opacity: 0;
-  cursor: pointer;
-}
-
-.category-option:is(:hover, :focus-within) .category-menu-trigger {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .category-menu-trigger {
-    opacity: 1;
-  }
-}
-
 .category-context-menu {
   position: fixed;
   inset: auto;

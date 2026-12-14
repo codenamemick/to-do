@@ -404,7 +404,7 @@
         await quickComplete(action.id);
       } else if (action.type === 'show_app_view') {
         await showView(action.view);
-        if (action.view === 'calendar') {
+        if (action.view === 'calendar' || (action.view === 'todo' && (action.calendar_view || action.calendar_date))) {
           const views = {month: 'dayGridMonth', week: 'timeGridWeek', day: 'timeGridDay'};
           if (views[action.calendar_view]) calendarInstance?.changeView(views[action.calendar_view]);
           if (action.calendar_date) calendarInstance?.gotoDate(action.calendar_date);
@@ -491,7 +491,7 @@
     }
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
-    if (currentView === 'calendar' && calendarInstance) calendarInstance.updateSize();
+    if (currentView === 'todo' && calendarInstance) calendarInstance.updateSize();
     (open ? input : toggle).focus();
   }
 

@@ -45,6 +45,8 @@ For each planned thing return:
 - confidence: "same" when the match is clearly the same work, "maybe" when it might be (similar wording or a
   related but not identical task), "none" when nothing matches.
 Match by meaning, not exact wording: "do my tax return" matches "Submit self-assessment tax return".
+Use "same" only when they clearly mean that exact task or habit. If its title adds something they didn't say,
+such as "have a shower" against the habit "Cold Shower", use "maybe".
 Set finished to true if the user says that's everything for today, such as "that's it", "nothing else" or
 "no, that's all", even if the same message adds a last item. Otherwise set it to false.
 Only use ids from the lists. If the message is not about plans for today (for example it reports a habit that is
@@ -147,7 +149,8 @@ def make_day_plan_blueprint():
             return jsonify(finished=True) if finished else jsonify(not_plan=True)
 
         # Nothing is changed here: every match is sent back for the user to confirm.
-        result = {"already": [], "events": [], "habits": [], "confirm": [], "missing": [], "finished": finished}
+        result = {"already": [], "events": [], "habits": [], "habit_confirm": [], "confirm": [], "missing": [],
+                  "finished": finished}
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -161,8 +164,10 @@ def make_day_plan_blueprint():
             task = by_id.get(item.get("match_id"))
             confidence = item.get("confidence") if task else "none"
             entry = {"said": said, "title": title}
-            if task and task.recurring:
+            if task and task.recurring and confidence == "same":
                 result["habits"].append({**entry, "task_id": task.id, "task_title": task.title})
+            elif task and task.recurring and confidence == "maybe":
+                result["habit_confirm"].append({**entry, "task_id": task.id, "task_title": task.title})
             elif confidence in ("same", "maybe"):
                 entry.update(task_id=task.id, task_title=task.title)
                 if task.fixed_time:

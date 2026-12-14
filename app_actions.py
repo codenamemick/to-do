@@ -29,7 +29,8 @@ DAG_TOOLS = [
 DAG_TOOL_NAMES = {tool["function"]["name"] for tool in DAG_TOOLS}
 
 VIEW_TOOLS = [
-    task_tool("show_app_view", "Open a page in this app. Optionally set a Calendar view, or switch the DAG's edge display or zoom.", {
+    task_tool("show_app_view", "Open a page in this app. The To do page shows the task list beside the calendar; calendar opens it. "
+                  "Optionally set the calendar's view or date, or switch the DAG's edge display or zoom.", {
         "view": {"type": "string", "enum": ["todo", "goals", "habits", "calendar", "flowchart", "wiki"]},
         "calendar_view": {"type": "string", "enum": ["month", "week", "day"]},
         "calendar_date": {"type": "string", "description": "YYYY-MM-DD, only if requested."},

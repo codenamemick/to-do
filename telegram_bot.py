@@ -74,6 +74,14 @@ DONE_PHRASES = {"thats it", "thats all", "that is it", "that is all", "no", "nop
                 "thats it for today", "thats everything", "nah", "no thanks"}
 
 
+# Messages that read like plans for today go to the plan matcher, even outside the morning planning chat.
+PLAN_WORDS = re.compile(r"\b(going to|gonna|plan(ning)? to|my plan|today i|i will|i[’']ll)\b", re.I)
+
+
+def sounds_like_plan(text):
+    return bool(PLAN_WORDS.search(text))
+
+
 def finished_planning(text):
     return re.sub(r"[^a-z ]", "", text.casefold().replace("’", "'")).strip() in DONE_PHRASES
 
@@ -281,11 +289,15 @@ class Bot:
         save_state(self.state)
         log.info("Sent the morning message.")
 
-    def handle_plan(self, chat_id, text):
-        """Match the user's plans to tasks. Returns False if the message wasn't about plans."""
+    def handle_plan(self, chat_id, text, planning=True):
+        """Match the user's plans to tasks. Returns False if the message wasn't about plans.
+
+        Outside the morning planning chat (planning=False) it answers the one message and doesn't ask for more."""
         self.typing(chat_id)
         result = call(f"{self.app_url}/api/bot/plan", {"text": text}, timeout=180)
         if result.get("not_plan"):
+            return False
+        if result.get("finished") and len(result) == 1 and not planning:
             return False
         if result.get("finished") and len(result) == 1:  # Only "that's it", with no new items.
             self.finish_planning(chat_id)
@@ -309,16 +321,22 @@ class Bot:
                 (f"No, create “{item['title']}”", {"type": "create", "title": item["title"]}),
                 ("Skip", {"type": "skip"}),
             ])
+        for item in result.get("habit_confirm", ()):
+            self.send(chat_id, f"You said “{item['said']}”. Do you mean your “{item['task_title']}” habit?", [
+                ("Yes, that habit", {"type": "habit", "title": item["task_title"]}),
+                (f"No, create “{item['title']}”", {"type": "create", "title": item["title"]}),
+                ("Skip", {"type": "skip"}),
+            ])
         for item in result["missing"]:
             self.send(chat_id, f"I can’t see “{item['said']}” in your tasks. Create “{item['title']}” for today?", [
                 ("Create it", {"type": "create", "title": item["title"]}),
                 ("Skip", {"type": "skip"}),
             ])
-        if not (lines or result["confirm"] or result["missing"]):
+        if not (lines or result["confirm"] or result["missing"] or result.get("habit_confirm")):
             self.send(chat_id, "I couldn’t pick out any plans from that.")
-        if result.get("finished"):
+        if planning and result.get("finished"):
             self.finish_planning(chat_id)
-        else:
+        elif planning:
             self.ask_anything_else(chat_id)
         return True
 
@@ -343,6 +361,8 @@ class Bot:
                               "event": f"🗓 “{task['title']}” is a fixed-time event, so I’ve left it as it is."}[task["outcome"]]
                 elif action["type"] == "apply":
                     result = "✅ " + call(f"{self.app_url}/api/bot/apply", {"calls": action["calls"]})["reply"]
+                elif action["type"] == "habit":
+                    result = f"🔁 “{action['title']}” is one of your habits. Tell me when it’s done and I’ll log it."
                 elif action["type"] == "finish_plan":
                     result = "That’s it for today."
                 elif action["type"] == "cancel":
@@ -406,6 +426,15 @@ class Bot:
                     self.finish_planning(chat_id)
                     return
                 if self.handle_plan(chat_id, text):
+                    return
+            except (HTTPError, URLError, TimeoutError) as error:
+                self.send(chat_id, self.app_error(error))
+                return
+        elif sounds_like_plan(text):
+            try:
+                if self.handle_plan(chat_id, text, planning=False):
+                    self.history[chat_id].extend([{"role": "user", "content": text},
+                                                  {"role": "assistant", "content": "I matched those plans to your tasks and habits."}])
                     return
             except (HTTPError, URLError, TimeoutError) as error:
                 self.send(chat_id, self.app_error(error))

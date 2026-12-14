@@ -1,0 +1,10 @@
+{% macro objective_picker(objectives, selected=none, hidden=true) %}
+<label class="task-modal-objective"{% if hidden %} hidden{% endif %}>Objective
+  <select name="objective_id"{% if not hidden and objectives %} required{% endif %}>
+    <option value="">{{ 'Choose an objective' if objectives else 'No objectives yet' }}</option>
+    {% for objective in objectives %}
+    <option value="{{ objective.id }}"{% if objective.id == selected %} selected{% endif %}>{{ objective.title }}</option>
+    {% endfor %}
+  </select>
+</label>
+{% endmacro %}

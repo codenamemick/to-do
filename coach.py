@@ -137,7 +137,11 @@ def coach_snapshot(now, actions, goals, generate_recurrences):
             **task_info(task), "due_today": due_today, "due_tomorrow": due_tomorrow,
             "scheduled_time": task.scheduled_datetime.strftime("%H:%M") if task.scheduled_datetime else None,
             "today_outcome": entries[today_key][0].outcome if entries.get(today_key) else "unlogged",
-            "recent_entries": logs[:4],
+            "recent_entries": logs[:7],
+            # Counted here so the model doesn't have to: days with no entry are unlogged, not missed.
+            "last_7_days": {"completed": sum(log["outcome"] == "completed" for log in logs),
+                            "missed": sum(log["outcome"] == "missed" for log in logs),
+                            "unlogged": 7 - len({log["date"] for log in logs})},
             "linked_goals": [goal_info(goal) for goal in task.get_downstream_goals()[:3]],
         })
     habits.sort(key=lambda item: (not item["due_today"], item["today_outcome"] != "unlogged"))

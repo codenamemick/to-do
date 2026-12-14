@@ -42,7 +42,7 @@
           </button>
           {% elif habit.active and day <= today %}
           <div class="habits-cell-actions{% if day < today %} habits-backfill{% endif %}">
-            {% for outcome, label, icon in [('completed', 'Completed', '✓'), ('missed', 'Missed', '×')] %}
+            {% for outcome, label, icon in [('completed', 'Done', '✓'), ('missed', 'Missed', '×')] %}
             {% set action = 'Mark ' ~ habit.title ~ ' as ' ~ (label | lower) ~ ' for ' ~ day.strftime('%d %b %Y') %}
             <button type="button" class="habits-pick habits-pick-{{ outcome }}" data-habit-quick="{{ habit.id }}"
                     data-outcome="{{ outcome }}" data-day="{{ key }}" aria-label="{{ action }}" title="{{ action }}">{{ icon }}</button>

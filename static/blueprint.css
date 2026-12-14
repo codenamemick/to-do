@@ -606,3 +606,78 @@ select.task-filter[hidden] {
   flex: 0 1 720px;
   width: auto;
 }
+
+/* Goals page: Objectives beside Goals. */
+#kanban-inner > .board-page.objectives-column { flex: 0 1 380px; }
+#kanban-inner > .board-page.objectives-column ~ .board-page { flex: 0 1 560px; }
+.objective-card { cursor: pointer; }
+.objective-empty {
+  padding: 12px;
+  color: var(--blueprint-muted);
+  font-size: 13px;
+  list-style: none;
+}
+.kanban-card-labels .label-objective {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--dag-goal-surface);
+  color: var(--blueprint-text);
+  border: 1px solid var(--dag-goal-stroke);
+}
+.kanban-card-labels .label-no-objective {
+  background: transparent;
+  color: var(--blueprint-muted);
+  border-style: dashed;
+}
+.task-modal-objective { display: block; width: 100%; }
+.task-modal-objective select { display: block; width: 100%; margin-top: 4px; }
+.objective-dialog { width: min(420px, calc(100vw - 32px)); }
+.objective-dialog input[type="text"], .objective-dialog input[type="date"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  margin: 5px 0 12px;
+  padding: 5px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+}
+.objective-dialog h3 { margin: 4px 0 6px; font-size: 13px; }
+.objective-dialog ul { margin: 0 0 12px; padding-left: 18px; }
+.objective-actions { display: flex; align-items: center; gap: 8px; }
+.objective-actions > span { flex: 1; }
+
+/* To do page: the task list on the left, the calendar on the right. Goals shows the list alone. */
+.board-split {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+}
+.board-split.with-calendar > #kanban-view { flex: 0 1 440px !important; min-width: 300px; }
+.board-split.with-calendar #kanban-inner > .board-page { flex: 1 1 auto; }
+.board-split > #calendar-view { min-width: 0; }
+@media (max-width: 900px) {
+  .board-split.with-calendar { flex-direction: column; overflow-y: auto; }
+  .board-split.with-calendar > #kanban-view { flex: 0 0 50vh !important; min-width: 0; }
+  .board-split.with-calendar > #calendar-view { flex: 0 0 70vh !important; }
+}
+
+/* Cards dragged from the To do list onto the calendar. */
+.board-split.with-calendar .board-page[data-status="Free"] li[data-task-id] { cursor: grab; }
+.board-split.with-calendar .board-page[data-status="Free"] li[data-task-id]:active { cursor: grabbing; }
+.fc-event-dragging { opacity: 0.85; }
+
+/* While an event is dragged off the calendar, the list shows it's a drop target for unscheduling. */
+.board-split.unschedule-target > #kanban-view .board-page {
+  outline: 2px dashed var(--blueprint-blue);
+  outline-offset: -2px;
+}
+.board-split.unschedule-target > #kanban-view .board-page .kanban-column-header h4::after {
+  content: " · drop to unschedule";
+  font-weight: 500;
+  color: var(--blueprint-muted);
+}
+
+.board-split[hidden] { display: none; }

@@ -12,9 +12,6 @@
   </label>
   <button type="button" class="category-swatch" value="{{ color }}" data-saved-color="{{ color }}" style="--swatch-color: {{ color }}" aria-haspopup="dialog" aria-label="Color for {{ name }}" title="Change color for {{ name }}"></button>
   <button type="button" class="category-rename" aria-haspopup="dialog" aria-label="Rename {{ name }}">Rename</button>
-  {% if compact %}
-  <button type="button" class="category-menu-trigger" aria-haspopup="true" aria-label="Options for {{ name }}">{{ icon('more', 14) }}</button>
-  {% endif %}
 </div>
 {% endmacro %}
 

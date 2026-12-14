@@ -1875,8 +1875,8 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='board-column') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='create-modal') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='split-hidden') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
 <body>
@@ -1933,6 +1933,7 @@
   <!-- Add Task Modal -->
   {% from 'task_categories.html' import category_picker %}
   {% from 'task_recurrence.html' import recurrence_settings %}
+  {% from 'task_objective.html' import objective_picker %}
   <div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="create-task-title" style="display:none;">
     <header class="task-modal-header">
       <h2 id="create-task-title"><span class="task-modal-symbol">{{ icon('plus') }}</span>New task</h2>
@@ -1976,7 +1977,7 @@
 
         <aside class="task-modal-sidebar">
           <section>
-            <div class="task-modal-status"><h3>Status</h3><span id="create-task-status"><span class="status-badge status-Free">Free</span></span></div>
+            <div class="task-modal-status"><h3>Status</h3><span id="create-task-status"><span class="status-badge status-Free">To do</span></span></div>
             <div id="create-task-goals-section" hidden>
               <h3>Goals</h3>
               <div class="task-modal-goals" id="create-task-goals"></div>
@@ -2003,8 +2004,9 @@
               <label id="create-fixed-time-label">
                 <input type="checkbox" name="fixed_time" id="create-fixed-time-checkbox" onchange="updateCreateTaskStatusAndGoals()">Event
               </label>
-              <label><input type="checkbox" name="awaiting" onchange="updateCreateTaskStatusAndGoals()">Delegated</label>
+              <label><input type="checkbox" name="awaiting" onchange="updateCreateTaskStatusAndGoals()">Awaiting</label>
               <label><input type="checkbox" name="unknown_dependencies" onchange="updateCreateTaskStatusAndGoals()">Goal</label>
+              {{ objective_picker([]) }}
               {{ recurrence_settings(compact=true) }}
             </div>
           </section>
@@ -2027,8 +2029,8 @@
   <div id="app-workspace" class="app-workspace">
     <nav id="view-navigation" class="view-navigation" aria-label="Views" hidden>
       {% for view, label, view_icon in [
-        ('todo', 'To do', 'kanban'), ('goals', 'Goals', 'goal'), ('habits', 'Habits', 'habits'),
-        ('calendar', 'Calendar', 'calendar'), ('flowchart', 'DAG', 'flowchart'), ('wiki', 'Wiki', 'wiki')
+        ('todo', 'To do', 'kanban'), ('flowchart', 'DAG', 'flowchart'),
+        ('habits', 'Habits', 'habits'), ('goals', 'Goals', 'goal'), ('wiki', 'Wiki', 'wiki')
       ] %}
       <button type="button" class="btn" data-view="{{ view }}">{{ icon(view_icon) }}{{ label }}</button>
       {% endfor %}
@@ -2058,6 +2060,13 @@
           <button id="outcome-date-reset" class="btn btn-secondary" type="button">Clear date</button>
         </div>
       </details>
+      <details id="objective-filter" class="task-filter">
+        <summary id="objective-filter-label">Objectives · All</summary>
+        <div class="task-filter-panel" role="group" aria-label="Filter goals by objective">
+          <div id="objective-filter-options" class="task-filter-options"></div>
+          <button id="objective-filter-reset" class="btn btn-secondary" type="button">Clear objective filter</button>
+        </div>
+      </details>
       <details id="type-filter" class="task-filter">
         <summary id="type-filter-label">Types · All</summary>
         <div class="task-filter-panel" role="group" aria-label="Filter by task type">
@@ -2080,18 +2089,21 @@
       </details>
     </div>
 
-    <!-- Calendar View -->
-    <div id="calendar-view" style="display:none; flex:1; overflow:hidden;">
-      <div id="calendar" style="height:100%;"></div>
-    </div>
-
-    <!-- Kanban View -->
-    <div id="kanban-view" style="display:none; flex:1; flex-direction:column; min-height:0;">
-      <p id="kanban-empty" role="status" hidden>No tasks match the current filters.</p>
-      <div class="kanban-scroll">
-        <div id="kanban-inner">
-          {% include 'kanban_partial.html' %}
+    <!-- To do: the task list on the left and the calendar on the right. Goals uses the list alone. -->
+    <div id="board-split" class="board-split">
+      <!-- Kanban View -->
+      <div id="kanban-view" style="display:none; flex:1; flex-direction:column; min-height:0;">
+        <p id="kanban-empty" role="status" hidden>No tasks match the current filters.</p>
+        <div class="kanban-scroll">
+          <div id="kanban-inner">
+            {% include 'kanban_partial.html' %}
+          </div>
         </div>
+      </div>
+
+      <!-- Calendar View -->
+      <div id="calendar-view" style="display:none; flex:1; overflow:hidden;">
+        <div id="calendar" style="height:100%;"></div>
       </div>
     </div>
 
@@ -2194,6 +2206,28 @@
     </div>
   </form>
 </dialog>
+<dialog id="objective-dialog" class="habit-completion-dialog objective-dialog" aria-labelledby="objective-dialog-title">
+  <form id="objective-form">
+    <h2 id="objective-dialog-title">Objective</h2>
+    <label for="objective-title">Title</label>
+    <input id="objective-title" name="title" type="text" maxlength="200" required>
+    <label for="objective-description">Description (optional)</label>
+    <textarea id="objective-description" name="description" maxlength="4000" rows="3"></textarea>
+    <label for="objective-deadline">Deadline (optional)</label>
+    <input id="objective-deadline" name="deadline" type="date">
+    <div id="objective-goals-section" hidden>
+      <h3>Goals</h3>
+      <ul id="objective-goals"></ul>
+    </div>
+    <p id="objective-error" role="alert" hidden></p>
+    <div class="habit-completion-actions objective-actions">
+      <button id="objective-delete" type="button" class="task-modal-delete" hidden>{{ icon('trash', 15) }}Delete</button>
+      <span></span>
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('objective-dialog').close()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="habit-entry-dialog" class="habit-completion-dialog" aria-labelledby="habit-entry-title">
   <h2 id="habit-entry-title"></h2>
   <p id="habit-entry-outcome" hidden></p>
@@ -2207,7 +2241,7 @@
 
 <!-- Toast Notification for Complete -->
 <div id="toast" class="toast">
-  <a id="toast-task-link" onclick="openCompletedTask()">Task</a> completed.
+  <a id="toast-task-link" onclick="openCompletedTask()">Task</a> marked done.
   <a class="undo-link" onclick="undoComplete()">Undo</a>
 </div>
 
@@ -2289,7 +2323,7 @@
   function setNavigationOpen(open) {
     viewNavigation.hidden = !open;
     navigationToggle.setAttribute('aria-expanded', String(open));
-    if (currentView === 'calendar' && calendarInstance) calendarInstance.updateSize();
+    if (currentView === 'todo' && calendarInstance) calendarInstance.updateSize();
   }
 
   navigationToggle.addEventListener('click', () => setNavigationOpen(viewNavigation.hidden));
@@ -2357,6 +2391,35 @@
       return minute ? `${hour12}:${String(minute).padStart(2, '0')}${suffix}` : hour12 + suffix;
     }
 
+    // Local wall-clock time, "2026-12-14T09:00", as the app stores it. toISOString() would give UTC.
+    function localISO(date) {
+      const pad = number => String(number).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    async function scheduleTask(taskId, when) {
+      const response = await fetch(`/task/${taskId}/reschedule`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({scheduled_datetime: when && localISO(when)}),
+      }).catch(() => null);
+      return Boolean(response?.ok);
+    }
+
+    // Drag a To do card onto the calendar to schedule it. A day in the month view has no time, so the task keeps
+    // the time it already had, or gets 9am.
+    if (window.FullCalendar?.Draggable) {
+      new FullCalendar.Draggable(document.getElementById('kanban-inner'), {
+        itemSelector: '.board-page[data-status="Free"] li[data-task-id]',
+        minDistance: 6,
+        eventData: card => ({
+          title: card.querySelector('.task-title')?.textContent.trim() || 'Task',
+          duration: '01:00',
+          create: false,
+        }),
+      });
+    }
+
     // Initialize FullCalendar
     calendarInstance = window.FullCalendar ? new FullCalendar.Calendar(document.getElementById('calendar'), {
       initialView: 'dayGridMonth',
@@ -2370,6 +2433,37 @@
         right: 'dayGridMonth,timeGridWeek,timeGridDay'
       },
       events: '/api/calendar-events',
+      droppable: true,
+      // Drag an event off the calendar onto the To do list to unschedule it. Habits repeat, so they stay put.
+      eventDragStart: function(info) {
+        if (currentView === 'todo' && !info.event.extendedProps.recurring) {
+          document.getElementById('board-split').classList.add('unschedule-target');
+        }
+      },
+      eventDragStop: async function(info) {
+        const split = document.getElementById('board-split');
+        if (!split.classList.contains('unschedule-target')) return;
+        split.classList.remove('unschedule-target');
+        const list = document.getElementById('kanban-view').getBoundingClientRect();
+        const {clientX: x, clientY: y} = info.jsEvent;
+        if (x < list.left || x > list.right || y < list.top || y > list.bottom) return;
+        if (await scheduleTask(info.event.id, null)) {
+          info.event.remove();
+          await refreshKanban({preserveScroll: true});
+        } else {
+          alert('Failed to unschedule task');
+        }
+      },
+      drop: async function(info) {
+        const card = info.draggedEl;
+        const when = new Date(info.date);
+        if (info.allDay) {
+          const time = card.dataset.scheduledTime?.split(':').map(Number) || [9, 0];
+          when.setHours(time[0], time[1], 0, 0);
+        }
+        if (await scheduleTask(card.dataset.taskId, when)) await refreshKanban({preserveScroll: true});
+        else alert('Failed to schedule task');
+      },
       // "2pm" / "9:30am" rather than FullCalendar's default "2p".
       eventTimeFormat: shortTime,
       slotLabelFormat: shortTime,
@@ -2379,23 +2473,11 @@
       },
       eventDrop: async function(info) {
         // Update task scheduled datetime when dragged
-        const taskId = info.event.id;
-        const newDate = info.event.start.toISOString();
-
-        try {
-          const response = await fetch(`/task/${taskId}/reschedule`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ scheduled_datetime: newDate })
-          });
-
-          if (!response.ok) {
-            info.revert();
-            alert('Failed to reschedule task');
-          }
-        } catch (error) {
+        if (!await scheduleTask(info.event.id, info.event.start)) {
           info.revert();
           alert('Failed to reschedule task');
+        } else if (currentView === 'todo') {
+          refreshKanban({preserveScroll: true});
         }
       }
     }) : null;
@@ -2410,8 +2492,8 @@
   function showView(view, updateURL = true) {
     // Redirect old view names
     if (view === 'graph') view = 'flowchart';
-    if (view === 'kanban') view = 'todo';
-    if (!['calendar', 'todo', 'goals', 'flowchart', 'wiki', 'habits'].includes(view)) view = 'todo';
+    if (view === 'kanban' || view === 'calendar') view = 'todo';  // The calendar is part of the To do page.
+    if (!['todo', 'goals', 'flowchart', 'wiki', 'habits'].includes(view)) view = 'todo';
 
     const enteringDAG = view === 'flowchart' && currentView !== 'flowchart';
     currentView = view;
@@ -2423,7 +2505,7 @@
     document.getElementById('wiki-view').hidden = view !== 'wiki';
     document.getElementById('habits-view').hidden = view !== 'habits';
     document.getElementById('main-add-button').textContent =
-      view === 'habits' ? '+ Add Habit' : view === 'goals' ? '+ Add Goal' : '+ Add Task';
+      view === 'habits' ? '+ Add Habit' : view === 'goals' ? '+ Add Goal' : '+ Add to do';
     taskFilters.show(view);
     navigationButtons.forEach(button => {
       if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
@@ -2431,14 +2513,16 @@
     });
 
     // Show selected view
-    if (view === 'calendar') {
-      document.getElementById('calendar-view').style.display = 'block';
-      if (calendarInstance) {
-        calendarInstance.updateSize();
-      }
-    } else if (isBoardView(view)) {
+    const split = document.getElementById('board-split');
+    split.classList.toggle('with-calendar', view === 'todo');
+    split.hidden = !isBoardView(view);  // Otherwise the empty wrapper takes space on the DAG, Habits and Wiki.
+    if (isBoardView(view)) {
       document.getElementById('kanban-view').style.display = 'flex';
       refreshKanban();
+    }
+    if (view === 'todo') {
+      document.getElementById('calendar-view').style.display = 'block';
+      calendarInstance?.updateSize();
     } else if (view === 'flowchart') {
       document.getElementById('flowchart-view').style.display = 'flex';
     }
@@ -2532,7 +2616,11 @@
     const goalSearch = document.getElementById('goal-filter-search');
     const categoryOptions = document.getElementById('category-filter-options');
     const categoryReset = document.getElementById('category-filter-reset');
+    const objectives = document.getElementById('objective-filter');
+    const objectiveOptions = document.getElementById('objective-filter-options');
+    const objectiveReset = document.getElementById('objective-filter-reset');
     const board = document.getElementById('kanban-inner');
+    let availableObjectives = '';
     let availableGoals = '';
     let availableCategories = '';
 
@@ -2644,7 +2732,7 @@
         title.className = 'task-filter-title';
         title.textContent = item.title;
         badge.className = 'status-badge task-filter-status status-' + item.status;
-        badge.textContent = item.status;
+        badge.textContent = statusText(item.status);
         label.append(input, title, badge);
         return label;
       }));
@@ -2702,6 +2790,58 @@
       changeCategories();
     });
 
+    // Goals page only: filter goals (and the Objectives column) by objective. "none" means goals without one.
+    const objectiveKey = 'pmtool_goal_objectives';
+    const selectedObjectives = readSelection(objectiveKey, []);
+
+    function updateObjectiveLabel() {
+      document.getElementById('objective-filter-label').textContent =
+        selectedObjectives.size ? 'Objectives · ' + selectedObjectives.size + ' selected' : 'Objectives · All';
+      objectiveReset.disabled = !selectedObjectives.size;
+    }
+
+    function syncObjectives(items) {
+      const signature = JSON.stringify(items);
+      if (availableObjectives === signature) return;
+      availableObjectives = signature;
+      if (!items.length) return updateObjectiveLabel();  // Not the Goals page: keep the saved selection.
+      const valid = new Set(items.map(item => String(item.id)));
+      for (const id of selectedObjectives) {
+        if (!valid.has(id)) selectedObjectives.delete(id);
+      }
+      localStorage.setItem(objectiveKey, JSON.stringify([...selectedObjectives]));
+      objectiveOptions.replaceChildren(...items.map(item => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        const title = document.createElement('span');
+        input.type = 'checkbox';
+        input.value = String(item.id);
+        input.checked = selectedObjectives.has(input.value);
+        title.className = 'task-filter-title';
+        title.textContent = item.title;
+        label.append(input, title);
+        return label;
+      }));
+      updateObjectiveLabel();
+    }
+
+    function changeObjectives() {
+      localStorage.setItem(objectiveKey, JSON.stringify([...selectedObjectives]));
+      updateObjectiveLabel();
+      refreshKanban();
+    }
+
+    objectiveOptions.addEventListener('change', event => {
+      if (event.target.checked) selectedObjectives.add(event.target.value);
+      else selectedObjectives.delete(event.target.value);
+      changeObjectives();
+    });
+    objectiveReset.addEventListener('click', () => {
+      selectedObjectives.clear();
+      objectiveOptions.querySelectorAll('input').forEach(input => { input.checked = false; });
+      changeObjectives();
+    });
+
     goalOptions.addEventListener('change', event => {
       const input = event.target;
       if (input.checked) selectedGoals.add(input.value);
@@ -2716,7 +2856,7 @@
     goalSearch.addEventListener('input', applyGoalSearch);
 
     document.addEventListener('click', event => {
-      for (const menu of [goals, categories, dateMenu, types]) {
+      for (const menu of [goals, categories, dateMenu, types, objectives]) {
         if (!menu.contains(event.target)) menu.open = false;
       }
     });
@@ -2732,6 +2872,7 @@
     function afterBoardUpdate() {
       syncGoals(JSON.parse(board.querySelector('.kanban-goal-options').textContent));
       syncCategories(JSON.parse(board.querySelector('.kanban-category-options').textContent));
+      syncObjectives(JSON.parse(board.querySelector('.kanban-objective-options')?.textContent || '[]'));
       document.getElementById('kanban-empty').hidden = Boolean(board.querySelector('[data-task-id], [data-habit-completion-id]'));
     }
 
@@ -2746,6 +2887,10 @@
         completion.hidden = !isBoardView(view);
         dateMenu.hidden = !isBoardView(view);
         types.hidden = view !== 'flowchart';
+        // The Goals page filters by objective instead of by related tasks.
+        goals.hidden = view === 'goals';
+        objectives.hidden = view !== 'goals';
+        objectives.open = false;
         types.open = false;
         goals.open = false;
         categories.open = false;
@@ -2753,7 +2898,8 @@
       },
       query(kanban = false) {
         const params = new URLSearchParams();
-        [...selectedGoals].sort().forEach(id => params.append('goal_id', id));
+        if (!(kanban && currentView === 'goals')) [...selectedGoals].sort().forEach(id => params.append('goal_id', id));
+        if (kanban && currentView === 'goals') [...selectedObjectives].sort().forEach(id => params.append('objective_id', id));
         if (!kanban) {
           [...selectedTypes].sort().forEach(type => params.append('type', type));
         } else {
@@ -2797,6 +2943,8 @@
       }
       board.innerHTML = html;
       taskFilters.afterBoardUpdate();
+      // The calendar beside the list shows the same tasks, so it reloads with it.
+      if (currentView === 'todo') calendarInstance?.refetchEvents();
       if (preserveScroll) {
         for (const column of board.querySelectorAll('.kanban-column')) {
           column.querySelector('.kanban-column-body').scrollTop = scrollPositions.get(column.dataset.status) ?? 0;
@@ -3809,7 +3957,7 @@
            onmouseenter="selectedSearchIndex = ${index}; highlightSearchResult(${index})"
            style="padding:10px 12px; cursor:pointer; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center;">
         <span style="font-size:13px; color:#333;">${escapeHtml(task.title)}</span>
-        <span class="status-badge status-${taskStatusLabel(task)}" style="font-size:11px; padding:2px 6px;">${taskStatusLabel(task)}</span>
+        <span class="status-badge status-${taskStatusLabel(task)}" style="font-size:11px; padding:2px 6px;">${statusText(taskStatusLabel(task))}</span>
       </div>
     `).join('');
 
@@ -4026,7 +4174,7 @@
       if (dialog.dataset.entryId !== String(id)) return;
       title.textContent = entry.title;
       date.textContent = entry.completed_at;
-      outcome.textContent = entry.outcome === 'missed' ? '✕ Missed' : '✓ Completed';
+      outcome.textContent = entry.outcome === 'missed' ? '✕ Missed' : '✓ Done';
       outcome.hidden = false;
       description.textContent = entry.description;
       description.hidden = !entry.description;
@@ -4329,6 +4477,11 @@ function taskStatusLabel(task) {
   return task.recurring ? 'Habit' : task.status;
 }
 
+// Stored statuses Free and Complete are shown as "To do" and "Done".
+function statusText(status) {
+  return { Free: 'To do', Complete: 'Done' }[status] || status;
+}
+
 function getTaskSortRank(task) {
   return TASK_SORT_ORDER[taskStatusLabel(task)] || 99;
 }
@@ -4376,7 +4529,7 @@ function compareTasksForPicker(a, b) {
         <div class="dependent-checkbox ${task.is_dependent ? 'checked' : ''}"></div>
         <span class="dependent-task-title">${escapeHtml(task.title)}</span>
         <span class="dependent-task-status status-${taskStatusLabel(task)}">
-          ${taskStatusLabel(task)}
+          ${statusText(taskStatusLabel(task))}
         </span>
       </li>
     `;
@@ -4491,7 +4644,7 @@ function compareTasksForPicker(a, b) {
       <li class="${isSelected ? 'is-dependent' : ''}" onclick="toggleCreateDep(${task.id})">
         <div class="dependent-checkbox ${isSelected ? 'checked' : ''}"></div>
         <span class="dependent-task-title">${escapeHtml(task.title)}</span>
-        <span class="dependent-task-status status-${taskStatusLabel(task)}">${taskStatusLabel(task)}</span>
+        <span class="dependent-task-status status-${taskStatusLabel(task)}">${statusText(taskStatusLabel(task))}</span>
       </li>
     `;
   }
@@ -4627,7 +4780,7 @@ function compareTasksForPicker(a, b) {
           <li class="is-dependent" onclick="toggleCreateDependent(${task.id})">
             <div class="dependent-checkbox checked"></div>
             <span class="dependent-task-title">${escapeHtml(task.title)}</span>
-            <span class="dependent-task-status status-${taskStatusLabel(task)}">${taskStatusLabel(task)}</span>
+            <span class="dependent-task-status status-${taskStatusLabel(task)}">${statusText(taskStatusLabel(task))}</span>
           </li>
         `;
       });
@@ -4640,7 +4793,7 @@ function compareTasksForPicker(a, b) {
           <li onclick="toggleCreateDependent(${task.id})">
             <div class="dependent-checkbox"></div>
             <span class="dependent-task-title">${escapeHtml(task.title)}</span>
-            <span class="dependent-task-status status-${taskStatusLabel(task)}">${taskStatusLabel(task)}</span>
+            <span class="dependent-task-status status-${taskStatusLabel(task)}">${statusText(taskStatusLabel(task))}</span>
           </li>
         `;
       });
@@ -4738,8 +4891,10 @@ function compareTasksForPicker(a, b) {
       status = 'Event';
     }
 
+    syncObjectivePicker(document.getElementById('create-task-form'));
+
     // Update status display
-    statusContainer.innerHTML = `<span class="status-badge status-${status}">${status}</span>`;
+    statusContainer.innerHTML = `<span class="status-badge status-${status}">${statusText(status)}</span>`;
 
     // Find goals from dependents (tasks that depend on this new task that are goals)
     const goals = [];
@@ -4757,6 +4912,91 @@ function compareTasksForPicker(a, b) {
     document.getElementById('create-task-goals-section').hidden = goals.length === 0;
   }
 
+  // Goals pick an objective: the picker shows while Goal is ticked, and is required once objectives exist.
+  function syncObjectivePicker(form) {
+    const picker = form?.querySelector('.task-modal-objective');
+    if (!picker) return;
+    const isGoal = form.elements.unknown_dependencies.checked;
+    const select = picker.querySelector('select');
+    picker.hidden = !isGoal;
+    select.required = isGoal && select.options.length > 1;
+  }
+
+  async function loadObjectiveOptions(form) {
+    const select = form.querySelector('.task-modal-objective select');
+    try {
+      const {objectives} = await (await fetch('/api/objectives')).json();
+      select.replaceChildren(new Option(objectives.length ? 'Choose an objective' : 'No objectives yet', ''),
+                             ...objectives.map(objective => new Option(objective.title, objective.id)));
+    } catch (error) {
+      console.error('Could not load objectives:', error);
+    }
+    syncObjectivePicker(form);
+  }
+
+  function objectiveData() {
+    const data = document.getElementById('objective-data');
+    return data ? JSON.parse(data.textContent) : [];
+  }
+
+  let editingObjectiveId = null;
+  function openObjective(id = null) {
+    const objective = objectiveData().find(item => item.id === id) || {title: '', description: '', deadline: '', goals: []};
+    editingObjectiveId = id;
+    const form = document.getElementById('objective-form');
+    form.elements.title.value = objective.title;
+    form.elements.description.value = objective.description;
+    form.elements.deadline.value = objective.deadline;
+    document.getElementById('objective-dialog-title').textContent = id ? 'Objective' : 'New objective';
+    document.getElementById('objective-delete').hidden = !id;
+    document.getElementById('objective-error').hidden = true;
+    const goals = document.getElementById('objective-goals');
+    goals.replaceChildren(...objective.goals.map(goal => {
+      const item = document.createElement('li');
+      const link = document.createElement('button');
+      link.type = 'button';
+      link.className = 'task-modal-link';
+      link.textContent = goal.title;
+      link.addEventListener('click', () => { document.getElementById('objective-dialog').close(); openTask(goal.id); });
+      item.append(link);
+      return item;
+    }));
+    document.getElementById('objective-goals-section').hidden = !objective.goals.length;
+    document.getElementById('objective-dialog').showModal();
+    form.elements.title.focus();
+  }
+
+  function showObjectiveError(message) {
+    const error = document.getElementById('objective-error');
+    error.textContent = message;
+    error.hidden = false;
+  }
+
+  document.getElementById('objective-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.target;
+    const body = JSON.stringify({title: form.elements.title.value, description: form.elements.description.value,
+                                 deadline: form.elements.deadline.value});
+    const response = await fetch('/api/objectives' + (editingObjectiveId ? '/' + editingObjectiveId : ''), {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return showObjectiveError(data.error || 'The objective couldn’t be saved.');
+    document.getElementById('objective-dialog').close();
+    await refreshKanban();
+  });
+
+  document.getElementById('objective-delete').addEventListener('click', async () => {
+    const objective = objectiveData().find(item => item.id === editingObjectiveId);
+    const count = objective?.goals.length || 0;
+    const warning = count ? ` Its ${count} goal${count > 1 ? 's' : ''} will need another objective.` : '';
+    if (!confirm(`Delete “${objective?.title}”?${warning}`)) return;
+    const response = await fetch('/api/objectives/' + editingObjectiveId, {method: 'DELETE'});
+    if (!response.ok) return showObjectiveError('The objective couldn’t be deleted.');
+    document.getElementById('objective-dialog').close();
+    await refreshKanban();
+  });
+
   // Reset create deps and dependents when modal opens
   function openModal(column) {
     currentEditTaskId = null;  // Ensure we're in "create" mode, not "edit" mode
@@ -4770,6 +5010,7 @@ function compareTasksForPicker(a, b) {
     syncRecurrence(form);
     updateScheduleDependentOptions('create');
     loadTaskCategories(form);
+    loadObjectiveOptions(form);
     selectedCreateDeps.clear();
     selectedCreateDependents.clear();
     updateCreateDepsDisplay();
@@ -4870,10 +5111,10 @@ function compareTasksForPicker(a, b) {
 
 
 </script>
-<script src="{{ url_for('static', filename='task_categories.js', v='category-menu') }}"></script>
+<script src="{{ url_for('static', filename='task_categories.js', v='no-category-dots') }}"></script>
 <script src="{{ url_for('static', filename='habits.js', v='blueprint-grid') }}"></script>
 <script src="{{ url_for('static', filename='dag-layout.js', v='kanban-labels') }}"></script>
-<script src="{{ url_for('static', filename='chat.js', v='dag-no-goal-filter') }}"></script>
+<script src="{{ url_for('static', filename='chat.js', v='todo-calendar') }}"></script>
 
 </body>
 </html>

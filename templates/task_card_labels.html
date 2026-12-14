@@ -50,6 +50,13 @@
 
 {% macro task_labels(task, now, urgent_cutoff, include_categories=true) %}
   <div class="kanban-card-labels">
+    {% if task.base_status == 'Goal' and not task.recurring %}
+      {% if task.objective %}
+      <span class="task-label label-objective" title="Objective">{{ icon('goal', 12) }}{{ task.objective.title }}</span>
+      {% else %}
+      <span class="task-label label-objective label-no-objective" title="This goal needs an objective">No objective</span>
+      {% endif %}
+    {% endif %}
     {% if include_categories %}{{ category_labels(task) }}{% endif %}
 
     {{ relationship_counts(task.get_upstream_count(), task.get_downstream_count()) }}
@@ -94,8 +101,8 @@
   {% if task.status == 'Blocked' %}
   <span role="img" aria-label="Blocked" title="Blocked">🚫</span>
   {% elif task.status == 'Awaiting' %}
-  <span role="img" aria-label="Awaiting someone else" title="Awaiting someone else">⏳</span>
+  <span role="img" aria-label="Awaiting" title="Awaiting">⏳</span>
   {% elif task.status == 'Complete' and completion == 'all' %}
-  <span role="img" aria-label="Completed" title="Completed">✅</span>
+  <span role="img" aria-label="Done" title="Done">✅</span>
   {% endif %}
 {% endmacro %}
