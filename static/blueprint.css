@@ -18,6 +18,8 @@
   --dag-goal-stroke: #5d8ad9;
   --dag-objective-surface: #fff5e2;
   --dag-objective-stroke: #d29a3a;
+  --dag-failed-surface: #fdecea;
+  --dag-failed-stroke: #d0675f;
 }
 
 :is(.app-header, .view-navigation, .task-views, .ai-sidebar, .modal) {
@@ -375,7 +377,7 @@ select.task-filter[hidden] {
   --fc-page-bg-color: var(--blueprint-canvas);
   --fc-neutral-bg-color: var(--blueprint-header);
   --fc-today-bg-color: var(--blueprint-highlight);
-  --fc-now-indicator-color: var(--dag-goal-stroke);
+  --fc-now-indicator-color: #ea4335;
   color: var(--blueprint-text);
   font-family: var(--app-font);
 }
@@ -522,6 +524,17 @@ select.task-filter[hidden] {
   border-color: var(--dag-goal-stroke);
   background: var(--dag-goal-surface);
 }
+
+#calendar .calendar-status-objective {
+  border-color: var(--dag-objective-stroke);
+  background: var(--dag-objective-surface);
+  color: #5c3c0b;
+}
+
+/* Goals and objectives in the all-day row, styled like the timed tasks. */
+/* FullCalendar shrinks timed events to 0.85 of the 12px grid text (10.2px); the all-day row doesn't, so match it. */
+#calendar .calendar-milestone { margin-bottom: 1px; font-size: 10.2px; line-height: 12.75px; cursor: pointer; }
+#calendar .calendar-milestone .fc-event-main { padding: 0 4px; }
 
 #calendar .calendar-status-blocked {
   border-color: #d98a8a;
@@ -682,15 +695,49 @@ select.task-filter[hidden] {
   line-height: 1;
 }
 .complete-btn.is-done:hover { background: #fff; color: var(--blueprint-muted); border-color: var(--blueprint-muted); }
+.complete-btn.is-failed {
+  display: inline-grid;
+  place-items: center;
+  background: var(--dag-failed-surface);
+  border-color: var(--dag-failed-stroke);
+  color: #b3261e;
+  font-size: 11px;
+  font-weight: 700;
+}
+.complete-btn.is-failed:hover { background: #fff; color: var(--blueprint-muted); border-color: var(--blueprint-muted); }
+.task-modal-fail { color: #b3261e; }
+
+/* Failed tasks: pale red on the calendar. */
+#calendar .calendar-status-failed { border-color: #e6a19b; background: #fdecea; color: #7f1d1a; }
 
 /* Week and day views: 15-minute rows tall enough for one line of text. The grid scrolls. */
 #calendar .fc-timegrid-slot { height: 24px; }
 #calendar .fc-timegrid-slot-minor { border-top-style: none; }
 #calendar .fc-timegrid-event .fc-event-main { padding: 1px 4px; font-size: 12px; line-height: 1.25; }
 
-/* Objective nodes on the DAG. */
-.dag-objective-kicker {
+/* DAG nodes: a small caps kicker naming the type and a bold title. Objectives and goals use their own colours. */
+.dag-kicker {
   display: inline-flex; align-items: center; gap: 4px; margin-bottom: 3px;
-  color: #8a5a12; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
 }
-.dag-objective .task-title { font-weight: 700; }
+.dag-objective-kicker { color: #8a5a12; }
+.dag-goal-kicker { color: #2f5ba8; }
+.dag-todo-kicker, .dag-habit-kicker { color: var(--blueprint-badge-text); }
+.dag-milestone .task-title { font-weight: 700; }
+
+/* Current time: a red line across today's column with a dot at its left end, like Google Calendar. */
+#calendar .fc-timegrid-now-indicator-line {
+  z-index: 5;
+  border-width: 2px 0 0;
+}
+#calendar .fc-timegrid-now-indicator-line::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--fc-now-indicator-color);
+}
+#calendar .fc-timegrid-now-indicator-arrow { display: none; }

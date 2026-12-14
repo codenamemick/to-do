@@ -141,6 +141,7 @@ def register_assistant_tools(ordered_kanban_actions, add_habit_entry, habit_entr
         existing = habit_entries_on(habit.id, day)
         before = existing.first()
         label = f"{day:%a %d %b}"
+        word = {"completed": "done", "missed": "failed"}  # How outcomes read, matching the app.
         if outcome == "clear":
             if before is None:
                 return {"message": f"Nothing is logged for “{habit.title}” on {label}.",
@@ -149,14 +150,14 @@ def register_assistant_tools(ordered_kanban_actions, add_habit_entry, habit_entr
             return {"message": f"Cleared “{habit.title}” on {label}.", "references": [task_reference(habit)],
                     "changed": True}
         if before is not None and before.outcome == outcome:
-            return {"message": f"“{habit.title}” is already {outcome} on {label}.",
+            return {"message": f"“{habit.title}” is already {word[outcome]} on {label}.",
                     "references": [task_reference(habit)], "changed": False}
         existing.delete(synchronize_session=False)
         note = arguments.get("note") if isinstance(arguments.get("note"), str) else ""
         at = datetime.combine(day, datetime.now().time()) if day != date.today() else datetime.now()
         add_habit_entry(habit, str(uuid4()), at, outcome, note[:500])
-        return {"message": f"Logged “{habit.title}” as {outcome} on {label}"
-                           + (f" (was {before.outcome})." if before else "."),
+        return {"message": f"Logged “{habit.title}” as {word[outcome]} on {label}"
+                           + (f" (was {word.get(before.outcome, before.outcome)})." if before else "."),
                 "references": [task_reference(habit)], "changed": True}
 
     APP_TOOL_RUNNERS.update(list_tasks=list_tasks, change_habit_log=change_habit_log)

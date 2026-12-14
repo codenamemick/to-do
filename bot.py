@@ -193,7 +193,8 @@ def describe_change(call):
         day = when(arguments.get("date"))
         if arguments.get("outcome") == "clear":
             return f"Clear the log for {habit} on {day}"
-        return f"Log {habit} as {arguments.get('outcome')} on {day}"
+        shown = {"completed": "done", "missed": "failed"}.get(arguments.get("outcome"), arguments.get("outcome"))
+        return f"Log {habit} as {shown} on {day}"
     if name in ("add_task_dependency", "remove_task_dependency"):
         other = f"“{targets[1]}”" if len(targets) > 1 else "the prerequisite"
         return (f"Make {target} depend on {other}" if name == "add_task_dependency"

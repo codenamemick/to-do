@@ -48,9 +48,25 @@ def complete_task(task):
     if task.recurring:
         raise TaskActionError("Use the habit completion form to record an instance.")
     check_completion_dependencies(task)
+    if task.failed:  # Done after all: replace the failure.
+        task.completion_records.clear()
     now = datetime.now()
     task.completion_records.append(CompletionRecord(start_time=now, end_time=now, interval_number=1))
     StatusCache.clear()
+
+
+def fail_task(task):
+    """Close a task as failed. Unlike completing, its prerequisites don't need to be done.
+    Habits can't be failed as a whole: their days are logged done or failed instead."""
+    if task.recurring:
+        raise TaskActionError("Habits can't be marked failed. Log the day as failed instead.")
+    if task.failed:
+        return False
+    task.completion_records.clear()
+    now = datetime.now()
+    task.completion_records.append(CompletionRecord(start_time=now, end_time=now, interval_number=1, outcome="failed"))
+    StatusCache.clear()
+    return True
 
 
 def update_task_fields(task, fields):
@@ -107,7 +123,7 @@ def task_brief(task):
     return {
         **task_reference(task),
         "status": "Deleted" if task.deleted else "Habit" if task.recurring and not task.is_complete
-        else status_label(task.status),
+        else status_label(task.display_status),
         "scheduled": task.scheduled_datetime.isoformat(timespec="minutes") if task.scheduled_datetime else None,
         "deadline": task.deadline.isoformat(timespec="minutes") if task.deadline else None,
         "categories": [category.name for category in task.categories],
@@ -587,10 +603,11 @@ TASK_WRITES = [
         **TASK_EDIT_FIELDS,
         "strip_checklist_prefix": {"type": "boolean", "description": "Remove Markdown checkbox symbols from the existing title."},
     }, ["task"]),
-    task_tool("set_task_status", "Set an existing task to complete, awaiting, goal, objective, or action. Setting a done "
+    task_tool("set_task_status", "Set an existing task to complete, failed (closed without succeeding; not for "
+              "habits, whose days are logged with change_habit_log), awaiting, goal, objective, or action. Setting a done or failed "
               "task to action marks it as not done.", {
         "task": TASK_REFERENCE,
-        "status": {"type": "string", "enum": ["complete", "awaiting", "goal", "objective", "action"]},
+        "status": {"type": "string", "enum": ["complete", "failed", "awaiting", "goal", "objective", "action"]},
     }, ["task", "status"]),
     task_tool("add_task_dependency", "Make the first task depend on the prerequisite.", {
         "task": TASK_REFERENCE, "prerequisite": TASK_REFERENCE,
@@ -775,8 +792,12 @@ def run_task_tool(name, arguments):
         return {"message": message, "references": [task_reference(task)], "changed": changed}
     if name == "set_task_status":
         status = arguments.get("status")
-        if status not in ("complete", "awaiting", "goal", "objective", "action"):
-            raise TaskActionError("Choose complete, awaiting, goal, objective, or action.")
+        if status not in ("complete", "failed", "awaiting", "goal", "objective", "action"):
+            raise TaskActionError("Choose complete, failed, awaiting, goal, objective, or action.")
+        if status == "failed":
+            changed = fail_task(task)
+            message = f'Marked “{task.title}” failed.' if changed else f'“{task.title}” is already marked failed.'
+            return {"message": message, "references": [task_reference(task)], "changed": changed}
         if status == "complete":
             changed = not task.is_complete
             if changed and task.recurring:

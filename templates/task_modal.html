@@ -51,7 +51,7 @@
                     <ul>
                     {% for entry in history %}
                         <li data-completion-id="{{ entry.id }}">
-                            <strong>{{ entry.title }}</strong>{% if entry.outcome == 'missed' %} · Missed{% endif %}
+                            <strong>{{ entry.title }}</strong>{% if entry.outcome == 'missed' %} · Failed{% endif %}
                             {% if entry.description %}<p>{{ entry.description }}</p>{% endif %}
                         </li>
                     {% endfor %}
@@ -76,7 +76,7 @@
 
             <aside class="task-modal-sidebar">
                 <section>
-                    <div class="task-modal-status"><h3>Status</h3>{% set shown_status = 'Habit' if task.recurring else task.status %}<span class="status-badge status-{{ shown_status }}">{{ shown_status | status_label }}</span></div>
+                    <div class="task-modal-status"><h3>Status</h3>{% set shown_status = 'Failed' if task.failed else 'Habit' if task.recurring else task.status %}<span class="status-badge status-{{ shown_status }}">{{ shown_status | status_label }}</span></div>
                     {% set goals = task.get_downstream_goals() %}
                     {% if goals %}
                     <h3>{{ 'Goal' if goals | length == 1 else 'Goals' }}</h3>
@@ -126,9 +126,16 @@
             <button type="button" class="task-modal-delete" onclick="quickDelete({{ task.id }})">{{ icon('trash', 15) }}Delete task</button>
             <div class="task-modal-actions">
                 <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-                {% if task.status == 'Complete' and not task.recurring %}
+                {% if task.failed %}
+                <button type="button" class="btn btn-secondary" onclick="markNotDone({{ task.id }})">Mark not failed</button>
+                {% elif task.status == 'Complete' and not task.recurring %}
                 <button type="button" class="btn btn-secondary" onclick="markNotDone({{ task.id }})">Mark not done</button>
                 {% else %}
+                {% if not task.recurring %}{# Habits aren't failed as a whole: their days are logged Done or Failed. #}
+                <button type="button" class="btn btn-secondary task-modal-fail" onclick="markFailed({{ task.id }})">
+                    {{ icon('close', 14) }}Mark failed
+                </button>
+                {% endif %}
                 <button type="button" class="btn btn-secondary"
                         {% if task.recurring %}onclick="habitsUI.openToday()"{% else %}onclick="quickComplete({{ task.id }})"{% endif %}
                         {% if task.status == 'Complete' %}disabled{% endif %}>

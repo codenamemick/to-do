@@ -239,6 +239,7 @@
     .status-Event      { background: #fff3e0; color: #da8f1f; }
     .status-Goal       { background: #f3e5f5; color: #9300ef; }
     .status-Objective  { background: #fff5e2; color: #8a5a12; }
+    .status-Failed     { background: #fdecea; color: #b3261e; }
     .status-Habit      { background: #e8f5e9; color: #2e7d32; }
     .status-Complete   { background: #e8f5e9; color: #4caf50; }
 
@@ -1877,7 +1878,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='objective-tasks') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='dag-kickers') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
@@ -1912,7 +1913,7 @@
       </button>
     </div>
     <button id="habit-warning" class="btn" type="button" {% if not habit_warning %}hidden{% endif %}
-            title="No habit has been marked pass or fail in the last 24 hours. Open Habits to record one."
+            title="No habit has been marked done or failed in the last 24 hours. Open Habits to record one."
             onclick="habitsUI.openToday()">
       {{ icon('warning', 18) }}<span>Log habits</span>
     </button>
@@ -2030,8 +2031,8 @@
   <div id="app-workspace" class="app-workspace">
     <nav id="view-navigation" class="view-navigation" aria-label="Views" hidden>
       {% for view, label, view_icon in [
-        ('todo', 'To do', 'kanban'), ('flowchart', 'DAG', 'flowchart'),
-        ('habits', 'Habits', 'habits'), ('goals', 'Goals', 'goal'), ('wiki', 'Wiki', 'wiki')
+        ('todo', 'To do', 'kanban'), ('habits', 'Habits', 'habits'),
+        ('goals', 'Goals', 'goal'), ('flowchart', 'DAG', 'flowchart'), ('wiki', 'Wiki', 'wiki')
       ] %}
       <button type="button" class="btn" data-view="{{ view }}">{{ icon(view_icon) }}{{ label }}</button>
       {% endfor %}
@@ -2058,6 +2059,15 @@
         <option value="todo">To do</option>
         <option value="done">Done</option>
         <option value="all">All</option>
+      </select>
+      <select id="goal-due-filter" class="task-filter" aria-label="Goal due date" hidden>
+        <option value="">Due · All</option>
+        <option value="overdue">Overdue</option>
+        <option value="week">Due this week</option>
+        <option value="month">Due this month</option>
+        <option value="quarter">Due in the next 3 months</option>
+        <option value="year">Due this year</option>
+        <option value="none">No due date</option>
       </select>
       <select id="scheduled-filter" class="task-filter" aria-label="Scheduled">
         <option value="">Scheduled · All</option>
@@ -2204,8 +2214,8 @@
     <h2 id="habit-completion-title"></h2>
     <label for="habit-completion-outcome">Outcome</label>
     <select id="habit-completion-outcome" name="outcome">
-      <option value="completed">Completed</option>
-      <option value="missed">Missed</option>
+      <option value="completed">Done</option>
+      <option value="missed">Failed</option>
     </select>
     <label for="habit-completion-time">Date and time</label>
     <input id="habit-completion-time" name="completed_at" type="datetime-local" required>
@@ -2417,6 +2427,8 @@
       height: '100%',
       editable: true,
       stickyHeaderDates: true,
+      // A red line across today's column at the current time, like Google Calendar.
+      nowIndicator: true,
       headerToolbar: {
         left: 'prev,next today',
         center: 'title',
@@ -2608,6 +2620,7 @@
     'Goal':      _cs.getPropertyValue('--status-goal').trim(),
     'Objective': _cs.getPropertyValue('--dag-objective-stroke').trim(),
     'Complete':  _cs.getPropertyValue('--status-complete').trim(),
+    'Failed':    _cs.getPropertyValue('--dag-failed-stroke').trim(),
   };
 
   const STATUS_SURFACES = Object.fromEntries(Object.keys(STATUS_COLORS).map(status =>
@@ -2691,6 +2704,16 @@
     scheduledFilter.value = ['yes', 'no'].includes(localStorage.getItem(scheduledKey)) ? localStorage.getItem(scheduledKey) : '';
     scheduledFilter.addEventListener('change', () => {
       localStorage.setItem(scheduledKey, scheduledFilter.value);
+      refreshKanban();
+    });
+
+    // Goals page: filter goals by due date.
+    const goalDueFilter = document.getElementById('goal-due-filter');
+    const goalDueKey = 'pmtool_goal_due';
+    const goalDueModes = [...goalDueFilter.options].map(option => option.value);
+    goalDueFilter.value = goalDueModes.includes(localStorage.getItem(goalDueKey)) ? localStorage.getItem(goalDueKey) : '';
+    goalDueFilter.addEventListener('change', () => {
+      localStorage.setItem(goalDueKey, goalDueFilter.value);
       refreshKanban();
     });
 
@@ -2929,6 +2952,7 @@
         completion.hidden = view !== 'todo';
         dateMenu.hidden = view !== 'todo';
         scheduledFilter.hidden = view !== 'todo';
+        goalDueFilter.hidden = view !== 'goals';
         types.hidden = view !== 'flowchart';
         dagCompletion.hidden = view !== 'flowchart';
         // The Goals page filters by objective instead of by related tasks.
@@ -2956,6 +2980,7 @@
             [...selectedCategories].sort().forEach(id => params.append('category_id', id));
           }
           if (currentView === 'todo' && scheduledFilter.value) params.set('scheduled', scheduledFilter.value);
+          if (currentView === 'goals' && goalDueFilter.value) params.set('due', goalDueFilter.value);
         }
         return params.size ? '?' + params.toString() : '';
       },
@@ -4223,7 +4248,7 @@
       if (dialog.dataset.entryId !== String(id)) return;
       title.textContent = entry.title;
       date.textContent = entry.completed_at;
-      outcome.textContent = entry.outcome === 'missed' ? '✕ Missed' : '✓ Done';
+      outcome.textContent = entry.outcome === 'missed' ? '✕ Failed' : '✓ Done';
       outcome.hidden = false;
       description.textContent = entry.description;
       description.hidden = !entry.description;
@@ -4262,7 +4287,7 @@
         const item = document.createElement('li');
         item.dataset.completionId = entry.id;
         const title = document.createElement('strong');
-        title.textContent = entry.title + (entry.outcome === 'missed' ? ' · Missed' : '');
+        title.textContent = entry.title + (entry.outcome === 'missed' ? ' · Failed' : '');
         item.append(title);
         if (entry.description) {
           const notes = document.createElement('p');
@@ -4317,6 +4342,15 @@
   }
 
   // Undo an accidental "done": the task goes back to the To do list.
+  // Close a task as failed. Habits can't be: their days are logged Done or Failed instead.
+  async function markFailed(taskId) {
+    const response = await fetch(`/task/${taskId}/fail`, {method: 'POST'}).catch(() => null);
+    if (!response?.ok) return alert('Couldn’t mark the task failed.');
+    closeModal();
+    if (isBoardView(currentView)) await refreshKanban({preserveScroll: true});
+    else if (currentView === 'flowchart') await refreshFlowchart();
+  }
+
   async function markNotDone(taskId) {
     const response = await fetch(`/task/${taskId}/undo-complete`, {method: 'POST'}).catch(() => null);
     const data = await response?.json().catch(() => ({}));
@@ -4538,7 +4572,7 @@ function taskStatusLabel(task) {
 
 // Stored statuses Free and Complete are shown as "To do" and "Done".
 function statusText(status) {
-  return { Free: 'To do', Complete: 'Done' }[status] || status;
+  return { Free: 'To do', Complete: 'Done' }[status] || status;  // Failed reads as is.
 }
 
 function getTaskSortRank(task) {
@@ -4802,7 +4836,10 @@ function compareTasksForPicker(a, b) {
 
     const result = await apiFetch('/api/tasks/incomplete');
     if (!result) return;
-    allTasksForCreateDependents = result.data.tasks;
+    // Only objectives can depend on a goal; anything already picked stays so it can be removed.
+    const isGoal = document.querySelector('#create-task-form input[name="unknown_dependencies"]')?.checked;
+    allTasksForCreateDependents = result.data.tasks.filter(task =>
+      !isGoal || task.status === 'Objective' || selectedCreateDependents.has(task.id));
     renderCreateDependentsList(allTasksForCreateDependents);
     document.getElementById('create-dependents-overlay').style.display = 'block';
     document.getElementById('create-dependents-modal').style.display = 'flex';

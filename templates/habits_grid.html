@@ -33,7 +33,7 @@
         <td class="{% if day == today %}habits-today-cell {% endif %}{% if day.weekday() == 0 and not loop.first %}habits-week-start{% endif %}"
             {% if state %}data-outcome="{{ state }}"{% endif %}>
           {% if entries %}
-          {% set undo_label = 'Clear ' ~ habit.title ~ ' for ' ~ day.strftime('%d %b %Y') ~ ' (' ~ state ~ ')' %}
+          {% set undo_label = 'Clear ' ~ habit.title ~ ' for ' ~ day.strftime('%d %b %Y') ~ ' (' ~ {'completed': 'done', 'missed': 'failed', 'mixed': 'done and failed'}[state] ~ ')' %}
           <button type="button" class="habits-result" data-habit-quick="{{ habit.id }}"
                   data-clear-entry="{{ entries[0].request_id }}" data-day="{{ key }}"
                   aria-label="{{ undo_label }}" title="{{ undo_label }}">
@@ -42,7 +42,7 @@
           </button>
           {% elif habit.active and day <= today %}
           <div class="habits-cell-actions{% if day < today %} habits-backfill{% endif %}">
-            {% for outcome, label, icon in [('completed', 'Done', '✓'), ('missed', 'Missed', '×')] %}
+            {% for outcome, label, icon in [('completed', 'Done', '✓'), ('missed', 'Failed', '×')] %}
             {% set action = 'Mark ' ~ habit.title ~ ' as ' ~ (label | lower) ~ ' for ' ~ day.strftime('%d %b %Y') %}
             <button type="button" class="habits-pick habits-pick-{{ outcome }}" data-habit-quick="{{ habit.id }}"
                     data-outcome="{{ outcome }}" data-day="{{ key }}" aria-label="{{ action }}" title="{{ action }}">{{ icon }}</button>

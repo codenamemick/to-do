@@ -18,7 +18,7 @@ from assistant_tools import register_assistant_tools
 from task_tools import (DEFAULT_DURATION_HOURS, LIST_TASKS, TASK_CHAT_INSTRUCTIONS, TASK_READ_NAMES, TASK_SEARCH, TASK_WRITES, TASK_WRITE_NAMES,
                         TaskActionError,
                         begin_task_write, checklist_titles, checklist_to_verify, check_completion_dependencies,
-                        complete_task, connect_tasks,
+                        complete_task, connect_tasks, fail_task,
                         create_as_goal, create_as_habit, habit_list_titles, new_task, reconcile_task_checklist,
                         recurrence_fields, requested_task_writes, retried_task_edit, accepted_offer_writes,
                         run_task_tool, simple_task_title)
@@ -69,6 +69,7 @@ STATUS_COLORS = {
         'Goal':       '#9300ef',
         'Objective':  '#d29a3a',
         'Complete':   '#4caf50',
+        'Failed':     '#d0675f',
     }
 
 def dependency_priority(task):
@@ -187,7 +188,7 @@ def ordered_kanban_actions(tasks, urgent_cutoff):
 
 def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(), include_uncategorized=False,
                          outcome_date=None, page="todo", objective_ids=(), include_no_objective=False,
-                         scheduled=None):
+                         scheduled=None, due=None):
     """Build the context dict needed to render kanban columns."""
     kanban_now = datetime.now()
     urgent_cutoff = kanban_now + timedelta(hours=24)
@@ -243,7 +244,7 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
     return dict(tasks=tasks, kanban_columns=columns, completed_actions=completed_actions, goal_options=goal_filter_options(tasks),
                 category_options=category_options, completion=completion,
                 kanban_now=kanban_now, urgent_cutoff=urgent_cutoff, board_page="goals" if page == "goals" else "todo",
-                **objective_context(columns, page, objective_ids, include_no_objective))
+                **objective_context(columns, page, objective_ids, include_no_objective, due))
 
 
 # Home
@@ -263,12 +264,30 @@ def calendar_events_data():
     end_range = today + timedelta(days=365)   # Show next year
 
     for task in tasks:
+        # Goals and objectives sit in the all-day row on their due date (or scheduled day, if they have no due
+        # date), so upcoming ones are easy to spot. They open on click but aren't dragged: that would move the
+        # due date.
+        if not task.recurring and task.base_status in ("Goal", "Objective"):
+            day = task.deadline or task.scheduled_datetime
+            if day is not None:
+                calendar_events.append({
+                    'id': task.id,
+                    'title': task.title,
+                    'start': day.date().isoformat(),
+                    'allDay': True,
+                    'editable': False,
+                    'classNames': ['calendar-task', 'calendar-milestone', 'calendar-status-' + task.display_status.lower(),
+                                   'calendar-type-' + task.base_status.lower()],
+                    'extendedProps': {'milestone': True},
+                })
+            continue
+
         # Events, habits and any task with a scheduled time (open or completed).
         if not (task.recurring or task.scheduled_datetime):
             continue
 
         # Styled like DAG nodes in blueprint.css, by status.
-        class_names = ['calendar-task', 'calendar-status-' + task.status.lower()]
+        class_names = ['calendar-task', 'calendar-status-' + task.display_status.lower()]
         length = timedelta(hours=task.estimated_duration or DEFAULT_DURATION_HOURS)
 
         if task.recurring:
@@ -732,6 +751,7 @@ def kanban_partial():
         objective_ids=request.args.getlist("objective_id", type=int),
         include_no_objective="none" in request.args.getlist("objective_id"),
         scheduled=request.args.get("scheduled"),
+        due=request.args.get("due"),
     )
     return render_template("kanban_partial.html", **ctx)
 
@@ -841,7 +861,27 @@ def parse_task_fields(form):
     }
 
 
-def objective_context(columns, page, objective_ids, include_no_objective):
+def due_in_range(task, due, now):
+    """Goals page due filter: overdue, week, month, quarter (next 3 months), year, or none (no due date)."""
+    if due == "none":
+        return task.deadline is None
+    if task.deadline is None:
+        return False
+    today = now.date()
+    if due == "overdue":
+        return task.deadline < now
+    if due == "week":  # through Sunday; the calendar's weeks start on Monday
+        return task.deadline.date() <= today + timedelta(days=6 - today.weekday())
+    if due == "month":
+        return (task.deadline.year, task.deadline.month) <= (today.year, today.month)
+    if due == "quarter":
+        return task.deadline.date() <= today + timedelta(days=91)
+    if due == "year":
+        return task.deadline.year <= today.year
+    return True
+
+
+def objective_context(columns, page, objective_ids, include_no_objective, due=None):
     """The Goals page's objectives, with the objective filter applied to both columns."""
     if page != "goals":
         return {"objectives": [], "objective_options": []}
@@ -860,6 +900,13 @@ def objective_context(columns, page, objective_ids, include_no_objective):
                            if selected & {objective.id for objective in task.objectives}
                            or (include_no_objective and not task.objectives)]
         rows = [row for row in rows if row["id"] in selected]
+    # Due windows include anything already overdue, so nothing slips out of view.
+    if due in {"overdue", "week", "month", "quarter", "year", "none"}:
+        now = datetime.now()
+        columns["Goal"] = [task for task in columns["Goal"] if due_in_range(task, due, now)]
+        # Objectives follow: only those with a goal that's still shown.
+        shown = {objective.id for task in columns["Goal"] for objective in task.objectives}
+        rows = [row for row in rows if row["id"] in shown]
     return {"objectives": rows, "objective_options": options}
 
 
@@ -1220,7 +1267,7 @@ def record_habit_completion(task_id):
         return jsonify(error="Provide a habit outcome."), 400
     outcome = data.get("outcome", "completed")
     if outcome not in ("completed", "missed"):
-        return jsonify(error="Choose Completed or Missed."), 400
+        return jsonify(error="Choose Done or Failed."), 400
     description = data.get("description", "")
     if not isinstance(description, str) or len(description) > 4000:
         return jsonify(error="Enter a description of up to 4,000 characters."), 400
@@ -1318,6 +1365,19 @@ def undo_complete_task(task_id):
     StatusCache.clear()
     return jsonify(success=True, task_id=task.id)
 
+@app.post("/task/<int:task_id>/fail")
+def fail_task_route(task_id):
+    """Close a task as failed. Habits can't be: their days are logged Done or Failed instead."""
+    begin_task_write()
+    task = Task.query.filter_by(id=task_id, deleted=False).first_or_404()
+    try:
+        fail_task(task)
+    except TaskActionError as error:
+        return jsonify(error=str(error)), error.status
+    db.session.commit()
+    return jsonify(success=True, task_id=task.id)
+
+
 # Set goal
 @app.route("/task/<int:task_id>/set-goal", methods=["POST"])
 def set_task_as_goal(task_id):
@@ -1369,6 +1429,10 @@ def get_dependents_data(task_id):
 
     # Get IDs of tasks that directly depend on the target task
     dependent_ids = {dep.task_id for dep in target_task.dependents}
+
+    # Only objectives can depend on a goal. Existing dependents still show, so they can be removed.
+    if target_task.base_status == "Goal" and not target_task.recurring:
+        incomplete_tasks = [task for task in incomplete_tasks if task.status == "Objective" or task.id in dependent_ids]
 
     tasks_data = []
     for task in incomplete_tasks:
@@ -1537,8 +1601,8 @@ def graph_data():
         node_data = {
             'id': task.id,
             'label': task.title,
-            'color': STATUS_COLORS.get(task.status, '#999999'),
-            'status': task.status,
+            'color': STATUS_COLORS.get(task.display_status, '#999999'),
+            'status': task.display_status,
             'hasUnknownDeps': task.unknown_dependencies,
             'card_html': render_template('dag_node.html', task=task, now=now, urgent_cutoff=urgent_cutoff),
         }
@@ -1608,6 +1672,9 @@ def initialize_database():
             )
         if "color" not in {column["name"] for column in inspect(connection).get_columns("category")}:
             connection.exec_driver_sql("ALTER TABLE category ADD COLUMN color VARCHAR(7)")
+        if "outcome" not in {column["name"] for column in inspect(connection).get_columns("completion_record")}:
+            connection.exec_driver_sql(
+                "ALTER TABLE completion_record ADD COLUMN outcome VARCHAR(9) NOT NULL DEFAULT 'completed'")
         if "is_objective" not in {column["name"] for column in inspect(connection).get_columns("task")}:
             connection.exec_driver_sql("ALTER TABLE task ADD COLUMN is_objective BOOLEAN NOT NULL DEFAULT 0")
         migrate_objectives_to_tasks(connection)

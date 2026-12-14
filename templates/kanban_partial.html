@@ -13,6 +13,9 @@
       <span class="task-title">{{ task.title }}</span>
       {% if task.status != 'Complete' %}
       <button class="complete-btn" onclick="event.stopPropagation(); quickComplete({{ task.id }})" title="Mark done"></button>
+      {% elif task.failed %}
+      <button class="complete-btn is-failed" onclick="event.stopPropagation(); markNotDone({{ task.id }})"
+              title="Failed. Click to mark not failed" aria-label="Mark not failed">✕</button>
       {% else %}
       <button class="complete-btn is-done" onclick="event.stopPropagation(); markNotDone({{ task.id }})"
               title="Mark not done" aria-label="Mark not done">✓</button>

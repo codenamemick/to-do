@@ -1,7 +1,11 @@
 {% from 'task_card_labels.html' import task_labels, task_status_icons %}
 {% from 'icons.html' import icon %}
-<div class="dag-card-content{% if task.base_status == 'Objective' %} dag-objective{% endif %}">
-  {% if task.base_status == 'Objective' %}<div class="dag-objective-kicker">{{ icon('goal', 12) }}Objective</div>{% endif %}
+{# Every node gets a kicker naming its type (as in the DAG's Types filter) and a bold title. #}
+{% set kind = 'Habit' if task.recurring else task.base_status if task.base_status in ('Objective', 'Goal') else 'To do' %}
+{% set kind_icon = {'Habit': 'habits', 'Objective': 'goal', 'Goal': 'goal', 'To do': 'kanban'}[kind] %}
+{% set kind_class = kind | lower | replace(' ', '') %}
+<div class="dag-card-content dag-milestone dag-{{ kind_class }}">
+  <div class="dag-kicker dag-{{ kind_class }}-kicker">{{ icon(kind_icon, 12) }}{{ kind }}</div>
   <div class="kanban-card-header">
     {{ task_status_icons(task) }}
     <span class="task-title">{{ task.title }}</span>

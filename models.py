@@ -163,6 +163,19 @@ class Task(db.Model):
         return cache.completion_counts[self.id]
 
     @property
+    def failed(self):
+        """Closed as failed: its latest completion record says so."""
+        if not self.is_complete:
+            return False
+        latest = max(self.completion_records, key=lambda record: (record.end_time, record.id or 0))
+        return latest.outcome == "failed"
+
+    @property
+    def display_status(self):
+        """Status as shown: a failed task reads Failed rather than Complete."""
+        return "Failed" if self.failed else self.status
+
+    @property
     def status(self):
         """Get status with caching."""
         cache = StatusCache.get()
@@ -413,6 +426,8 @@ class CompletionRecord(db.Model):
     start_time = db.Column(db.DateTime, nullable=False)
     end_time = db.Column(db.DateTime, nullable=False)
     interval_number = db.Column(db.Integer, default=1)
+    # "completed", or "failed" when the task was closed without succeeding. Both close the task.
+    outcome = db.Column(db.String(9), nullable=False, default="completed", server_default="completed")
 
 
 class HabitCompletion(db.Model):
