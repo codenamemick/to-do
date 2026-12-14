@@ -102,9 +102,9 @@
                                value="{{ task.deadline.strftime('%Y-%m-%dT%H:%M') if task.deadline else '' }}"
                                oninput="this.previousElementSibling.querySelector('.task-label')?.setAttribute('hidden', '')">
                     </label>
-                    <label>Duration (hours)
-                        <input type="number" name="estimated_duration" step="0.5"
-                               value="{{ task.estimated_duration if task.estimated_duration is not none else '' }}">
+                    <label>Duration (minutes)
+                        <input type="number" name="duration_minutes" min="0" step="15"
+                               value="{{ (task.estimated_duration * 60) | round | int if task.estimated_duration is not none else '' }}">
                     </label>
                 </section>
 
@@ -129,11 +129,15 @@
             <button type="button" class="task-modal-delete" onclick="quickDelete({{ task.id }})">{{ icon('trash', 15) }}Delete task</button>
             <div class="task-modal-actions">
                 <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                {% if task.status == 'Complete' and not task.recurring %}
+                <button type="button" class="btn btn-secondary" onclick="markNotDone({{ task.id }})">Mark not done</button>
+                {% else %}
                 <button type="button" class="btn btn-secondary"
                         {% if task.recurring %}onclick="habitsUI.openToday()"{% else %}onclick="quickComplete({{ task.id }})"{% endif %}
                         {% if task.status == 'Complete' %}disabled{% endif %}>
                     {{ icon('habits' if task.recurring else 'check', 14) }}{{ 'Record' if task.recurring else 'Mark done' }}
                 </button>
+                {% endif %}
                 <button type="submit" class="btn btn-primary">Save changes</button>
             </div>
         </footer>

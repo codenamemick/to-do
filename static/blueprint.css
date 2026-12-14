@@ -681,3 +681,20 @@ select.task-filter[hidden] {
 }
 
 .board-split[hidden] { display: none; }
+
+/* A done task's tick: click to mark it not done. */
+.complete-btn.is-done {
+  display: inline-grid;
+  place-items: center;
+  background: #e8f5e9;
+  border-color: #2e7d32;
+  color: #2e7d32;
+  font-size: 10px;
+  line-height: 1;
+}
+.complete-btn.is-done:hover { background: #fff; color: var(--blueprint-muted); border-color: var(--blueprint-muted); }
+
+/* Week and day views: 15-minute rows tall enough for one line of text. The grid scrolls. */
+#calendar .fc-timegrid-slot { height: 24px; }
+#calendar .fc-timegrid-slot-minor { border-top-style: none; }
+#calendar .fc-timegrid-event .fc-event-main { padding: 1px 4px; font-size: 12px; line-height: 1.25; }

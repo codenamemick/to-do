@@ -15,7 +15,7 @@ from transcription import transcription
 from models import (db, status_label, CATEGORY_PALETTE, Category, Objective, Task, TaskDependency, CompletionRecord, HabitCompletion, StatusCache,
                     task_category)
 from assistant_tools import register_assistant_tools
-from task_tools import (LIST_TASKS, TASK_CHAT_INSTRUCTIONS, TASK_READ_NAMES, TASK_SEARCH, TASK_WRITES, TASK_WRITE_NAMES,
+from task_tools import (DEFAULT_DURATION_HOURS, LIST_TASKS, TASK_CHAT_INSTRUCTIONS, TASK_READ_NAMES, TASK_SEARCH, TASK_WRITES, TASK_WRITE_NAMES,
                         TaskActionError,
                         begin_task_write, checklist_titles, checklist_to_verify, check_completion_dependencies,
                         complete_task, connect_tasks,
@@ -185,7 +185,8 @@ def ordered_kanban_actions(tasks, urgent_cutoff):
 
 
 def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(), include_uncategorized=False,
-                         outcome_date=None, page="todo", objective_ids=(), include_no_objective=False):
+                         outcome_date=None, page="todo", objective_ids=(), include_no_objective=False,
+                         scheduled=None):
     """Build the context dict needed to render kanban columns."""
     kanban_now = datetime.now()
     urgent_cutoff = kanban_now + timedelta(hours=24)
@@ -228,6 +229,12 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
             else:
                 completed_actions.append((completed_at, task, None))
     completed_actions.sort(key=lambda item: item[0], reverse=True)
+    # To do page: only scheduled tasks ("yes"), or only unscheduled ones ("no").
+    if page == "todo" and scheduled in ("yes", "no"):
+        def keep(task):
+            return (task.scheduled_datetime is not None) == (scheduled == "yes")
+        columns["Free"] = [task for task in columns["Free"] if keep(task)]
+        completed_actions = [item for item in completed_actions if keep(item[1])]
     category_options = [{"id": "none", "name": "None", "colors": ("#ebebeb", "#363636")}]
     category_options.extend(
         {"id": category.id, "name": category.name, "colors": category.chip_colors} for category in categories
@@ -261,6 +268,7 @@ def calendar_events_data():
 
         # Styled like DAG nodes in blueprint.css, by status.
         class_names = ['calendar-task', 'calendar-status-' + task.status.lower()]
+        length = timedelta(hours=task.estimated_duration or DEFAULT_DURATION_HOURS)
 
         if task.recurring:
             # Generate recurring instances
@@ -270,6 +278,7 @@ def calendar_events_data():
                     'id': task.id,
                     'title': task.title,
                     'start': instance_date.isoformat(),
+                    'end': (instance_date + length).isoformat(),
                     'classNames': class_names,
                     'display': 'block',
                     'extendedProps': {'recurring': True},
@@ -280,6 +289,7 @@ def calendar_events_data():
                 'id': task.id,
                 'title': task.title,
                 'start': task.scheduled_datetime.isoformat(),
+                'end': (task.scheduled_datetime + length).isoformat(),
                 'classNames': class_names,
                 'display': 'block',
             })
@@ -720,6 +730,7 @@ def kanban_partial():
         page=request.args.get("page", "todo"),
         objective_ids=request.args.getlist("objective_id", type=int),
         include_no_objective="none" in request.args.getlist("objective_id"),
+        scheduled=request.args.get("scheduled"),
     )
     return render_template("kanban_partial.html", **ctx)
 
@@ -817,7 +828,8 @@ def parse_task_fields(form):
     return {
         "title": form["title"],
         "description": form.get("description"),
-        "estimated_duration": float(form["estimated_duration"]) if form.get("estimated_duration") else None,
+        "estimated_duration": (float(form["duration_minutes"]) / 60 if form.get("duration_minutes")
+                               else float(form["estimated_duration"]) if form.get("estimated_duration") else None),
         "unknown_dependencies": bool(form.get("unknown_dependencies")),
         "awaiting": bool(form.get("awaiting")),
         "scheduled_datetime": scheduled_datetime,
@@ -1152,6 +1164,13 @@ def reschedule_task(task_id):
     """Update task scheduled datetime (for calendar drag-drop)."""
     task = Task.query.get_or_404(task_id)
     data = request.get_json()
+    if data and "estimated_duration" in data:
+        hours = data["estimated_duration"]
+        if type(hours) not in (int, float) or not 0 < hours <= 24 * 7:
+            return jsonify({"error": "Give a duration in hours."}), 400
+        task.estimated_duration = round(hours, 4)
+        db.session.commit()
+        return jsonify({"success": True})
     if data and "scheduled_datetime" in data:
         if data["scheduled_datetime"] is None:
             # Unscheduled (dragged off the calendar). An event needs a time, so it stops being one.
@@ -1354,14 +1373,15 @@ def habit_completion_details(completion_id):
 # Undo complete
 @app.route("/task/<int:task_id>/undo-complete", methods=["POST"])
 def undo_complete_task(task_id):
-    """Remove all completion records for a task (undo complete)."""
-    task = Task.query.get_or_404(task_id)
-
-    # Delete all completion records for this task
+    """Mark a completed task as not done: remove its completion records."""
+    begin_task_write()
+    task = Task.query.filter_by(id=task_id, deleted=False).first_or_404()
+    if task.recurring:
+        return jsonify(error="Habits are logged per day. Clear the day in the Habits grid instead."), 400
     CompletionRecord.query.filter_by(task_id=task_id).delete()
     db.session.commit()
-
-    return jsonify({"success": True})
+    StatusCache.clear()
+    return jsonify(success=True, task_id=task.id)
 
 # Set goal
 @app.route("/task/<int:task_id>/set-goal", methods=["POST"])

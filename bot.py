@@ -186,7 +186,7 @@ def describe_change(call):
     target = f"“{targets[0]}”" if targets else "the task"
     if name == "set_task_status":
         return {"complete": f"Mark {target} complete", "awaiting": f"Mark {target} as awaiting someone else",
-                "goal": f"Make {target} a goal", "action": f"Make {target} an action"}.get(
+                "goal": f"Make {target} a goal", "action": f"Make {target} a to-do (marks it not done if it's done)"}.get(
             arguments.get("status"), f"Change the status of {target}")
     if name == "change_habit_log":
         habit = f"“{targets[0]}”" if targets else f"“{arguments.get('habit', 'the habit')}”"

@@ -1875,7 +1875,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='split-hidden') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='taller-slots') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
@@ -1993,8 +1993,8 @@
             <label>Due
               <input type="datetime-local" name="deadline">
             </label>
-            <label>Duration (hours)
-              <input type="number" name="estimated_duration" step="0.5" placeholder="0.0">
+            <label>Duration (minutes)
+              <input type="number" name="duration_minutes" min="0" step="15" value="15">
             </label>
           </section>
 
@@ -2052,6 +2052,11 @@
         <option value="todo">To do</option>
         <option value="done">Done</option>
         <option value="all">All</option>
+      </select>
+      <select id="scheduled-filter" class="task-filter" aria-label="Scheduled">
+        <option value="">Scheduled · All</option>
+        <option value="yes">Scheduled</option>
+        <option value="no">Not scheduled</option>
       </select>
       <details id="outcome-date-filter" class="task-filter">
         <summary id="outcome-date-label">Date completed</summary>
@@ -2414,7 +2419,7 @@
         minDistance: 6,
         eventData: card => ({
           title: card.querySelector('.task-title')?.textContent.trim() || 'Task',
-          duration: '01:00',
+          duration: {minutes: Number(card.dataset.durationMinutes) || 15},
           create: false,
         }),
       });
@@ -2422,7 +2427,7 @@
 
     // Initialize FullCalendar
     calendarInstance = window.FullCalendar ? new FullCalendar.Calendar(document.getElementById('calendar'), {
-      initialView: 'dayGridMonth',
+      initialView: 'timeGridWeek',
       firstDay: 1, // ← Monday
       height: '100%',
       editable: true,
@@ -2434,6 +2439,37 @@
       },
       events: '/api/calendar-events',
       droppable: true,
+      snapDuration: '00:15:00',  // Drag and resize in 15-minute steps, the shortest task length.
+      // One row per 15 minutes, tall enough for a task's name (see blueprint.css), so the week and day views show
+      // about ten hours and scroll for the rest. They open an hour before now.
+      slotDuration: '00:15:00',
+      slotLabelInterval: '01:00',
+      scrollTime: String(Math.max(0, new Date().getHours() - 1)).padStart(2, '0') + ':00:00',
+      scrollTimeReset: false,
+      // In the week and day views an event's position shows its time, so the whole width goes to its name.
+      views: {timeGrid: {displayEventTime: false}},
+      // Hovering an event shows its full name and time, for names cut off in narrow columns.
+      eventDidMount: function(info) {
+        const time = info.event.start && !info.event.allDay
+          ? info.event.start.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).toLowerCase() + ' · '
+          : '';
+        info.el.title = time + info.event.title;
+      },
+      // Resizing an event in the week or day view changes the task's duration.
+      eventResize: async function(info) {
+        const hours = (info.event.end - info.event.start) / 3600000;
+        const response = await fetch(`/task/${info.event.id}/reschedule`, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({estimated_duration: hours}),
+        }).catch(() => null);
+        if (!response?.ok) {
+          info.revert();
+          alert('Failed to change the duration');
+        } else if (info.event.extendedProps.recurring) {
+          calendarInstance.refetchEvents();  // Every occurrence of a habit shares its duration.
+        }
+      },
       // Drag an event off the calendar onto the To do list to unschedule it. Habits repeat, so they stay put.
       eventDragStart: function(info) {
         if (currentView === 'todo' && !info.event.extendedProps.recurring) {
@@ -2663,6 +2699,15 @@
       typeOptions.querySelectorAll('input').forEach(input => { input.checked = false; });
       changeTypes();
     });
+    // To do page only: scheduled tasks, unscheduled ones, or both. Remembered between visits.
+    const scheduledFilter = document.getElementById('scheduled-filter');
+    const scheduledKey = 'pmtool_todo_scheduled';
+    scheduledFilter.value = ['yes', 'no'].includes(localStorage.getItem(scheduledKey)) ? localStorage.getItem(scheduledKey) : '';
+    scheduledFilter.addEventListener('change', () => {
+      localStorage.setItem(scheduledKey, scheduledFilter.value);
+      refreshKanban();
+    });
+
     const completionModes = [...completion.options].map(option => option.value);
     completion.value = 'todo';
 
@@ -2883,9 +2928,11 @@
         // On the DAG the filter sits in the same row as the Edges and Fit to page controls.
         if (view === 'flowchart') flowchartToolbar.prepend(bar);
         else barHome.after(bar);
-        categories.hidden = !isBoardView(view);
-        completion.hidden = !isBoardView(view);
-        dateMenu.hidden = !isBoardView(view);
+        // The Goals page has only the Objectives filter.
+        categories.hidden = view !== 'todo';
+        completion.hidden = view !== 'todo';
+        dateMenu.hidden = view !== 'todo';
+        scheduledFilter.hidden = view !== 'todo';
         types.hidden = view !== 'flowchart';
         // The Goals page filters by objective instead of by related tasks.
         goals.hidden = view === 'goals';
@@ -2904,9 +2951,13 @@
           [...selectedTypes].sort().forEach(type => params.append('type', type));
         } else {
           params.set('page', currentView === 'goals' ? 'goals' : 'todo');
-          params.set('completion', completion.value);
-          if (completion.value !== 'todo' && outcomeDate.value) params.set('outcome_date', outcomeDate.value);
-          [...selectedCategories].sort().forEach(id => params.append('category_id', id));
+          // The To do page's filters don't carry over to Goals, which shows open goals by objective only.
+          if (currentView === 'todo') {
+            params.set('completion', completion.value);
+            if (completion.value !== 'todo' && outcomeDate.value) params.set('outcome_date', outcomeDate.value);
+            [...selectedCategories].sort().forEach(id => params.append('category_id', id));
+          }
+          if (currentView === 'todo' && scheduledFilter.value) params.set('scheduled', scheduledFilter.value);
         }
         return params.size ? '?' + params.toString() : '';
       },
@@ -4265,6 +4316,16 @@
       console.error('Error completing task:', error);
       alert('Error completing task');
     }
+  }
+
+  // Undo an accidental "done": the task goes back to the To do list.
+  async function markNotDone(taskId) {
+    const response = await fetch(`/task/${taskId}/undo-complete`, {method: 'POST'}).catch(() => null);
+    const data = await response?.json().catch(() => ({}));
+    if (!response?.ok) return alert(data?.error || 'Couldn’t mark the task as not done.');
+    closeModal();
+    if (isBoardView(currentView)) await refreshKanban({preserveScroll: true});
+    else if (currentView === 'flowchart') await refreshFlowchart();
   }
 
   async function quickDelete(taskId) {

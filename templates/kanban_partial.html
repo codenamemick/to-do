@@ -7,12 +7,15 @@
 {% set type_icons = {'Free': 'kanban', 'Habits': 'habits', 'Goal': 'goal'} %}
 
 {% macro task_card(task, completion) %}
-  <li data-task-id="{{ task.id }}"{% if task.scheduled_datetime %} data-scheduled-time="{{ task.scheduled_datetime.strftime('%H:%M') }}"{% endif %} onclick="openTask({{ task.id }})">
+  <li data-task-id="{{ task.id }}"{% if task.scheduled_datetime %} data-scheduled-time="{{ task.scheduled_datetime.strftime('%H:%M') }}"{% endif %} data-duration-minutes="{{ ((task.estimated_duration or 0.25) * 60) | round | int }}" onclick="openTask({{ task.id }})">
     <div class="kanban-card-header">
       {{ task_status_icons(task, completion) }}
       <span class="task-title">{{ task.title }}</span>
       {% if task.status != 'Complete' %}
       <button class="complete-btn" onclick="event.stopPropagation(); quickComplete({{ task.id }})" title="Mark done"></button>
+      {% else %}
+      <button class="complete-btn is-done" onclick="event.stopPropagation(); markNotDone({{ task.id }})"
+              title="Mark not done" aria-label="Mark not done">✓</button>
       {% endif %}
     </div>
     {{ task_labels(task, kanban_now, urgent_cutoff) }}

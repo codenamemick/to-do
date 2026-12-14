@@ -27,7 +27,12 @@ def begin_task_write():
     StatusCache.clear()
 
 
+DEFAULT_DURATION_HOURS = 0.25  # 15 minutes
+
+
 def new_task(**fields):
+    if fields.get("estimated_duration") is None and not fields.get("unknown_dependencies"):
+        fields["estimated_duration"] = DEFAULT_DURATION_HOURS
     task = Task(**fields, created_datetime=datetime.now())
     db.session.add(task)
     return task
@@ -581,7 +586,8 @@ TASK_WRITES = [
         **TASK_EDIT_FIELDS,
         "strip_checklist_prefix": {"type": "boolean", "description": "Remove Markdown checkbox symbols from the existing title."},
     }, ["task"]),
-    task_tool("set_task_status", "Set an existing task to complete, awaiting, goal, or action.", {
+    task_tool("set_task_status", "Set an existing task to complete, awaiting, goal, or action. Setting a done "
+              "task to action marks it as not done.", {
         "task": TASK_REFERENCE,
         "status": {"type": "string", "enum": ["complete", "awaiting", "goal", "action"]},
     }, ["task", "status"]),
@@ -643,7 +649,7 @@ def requested_task_writes(text):
     direct = re.match(
         r"\A\s*(?:(?:ok(?:ay)?|yes|now)[,.:]?\s+)*(?:please\s+|(?:can|could|would|will)\s+you\s+|"
         r"(?:i want|i need)\s+you\s+to\s+)*(?:please\s+)?"
-        r"(create|add|make|mark|set|move|complete|delegate|link|remove|unlink|clear|put|change|edit|rename|update|schedule|reschedule|unschedule|repeat|tag|categori[sz]e|fix|correct|delete|undo)\b",
+        r"(create|add|make|mark|set|move|complete|delegate|link|remove|unlink|clear|put|change|edit|rename|update|schedule|reschedule|unschedule|repeat|tag|categori[sz]e|fix|correct|delete|undo|unmark|reopen)\b",
         text, re.I,
     )
     if not direct:
@@ -659,9 +665,9 @@ def requested_task_writes(text):
         or (verb in {"add", "put"} and add_to_list)
         or (verb == "make" and new_item and re.match(r"\s*(?:an?|new|another)\s+", rest, re.I))):
         writes.add("create_task")
-    if verb in {"complete", "delegate"} or (
+    if verb in {"complete", "delegate", "unmark", "reopen"} or (
         verb in {"mark", "set", "move", "make", "change", "put"}
-        and re.search(r"\b(complete[ds]?|done|awaiting|waiting|delegated|goal|actions?|open)\b", rest, re.I)
+        and re.search(r"\b(complete[ds]?|done|undone|not done|incomplete|awaiting|waiting|delegated|goal|actions?|open)\b", rest, re.I)
     ):
         writes.add("set_task_status")
     if verb in {"link", "make", "add", "set"} and (
@@ -780,8 +786,14 @@ def run_task_tool(name, arguments):
                 complete_task(task)
             message = f'Marked “{task.title}” done.' if changed else f'“{task.title}” is already done.'
         else:
+            if task.is_complete and status == "action" and not task.recurring:
+                # Marked done by mistake: reopen it.
+                CompletionRecord.query.filter_by(task_id=task.id).delete()
+                StatusCache.clear()
+                return {"message": f'Marked “{task.title}” as not done.', "references": [task_reference(task)],
+                        "changed": True}
             if task.is_complete:
-                raise TaskActionError("Reopen the completed task in the app before changing its status.")
+                raise TaskActionError("Mark the task as not done first, then change its status.")
             target = {"action": "Free", "awaiting": "Awaiting", "goal": "Goal"}[status]
             changed = task.status != target
             if changed:
