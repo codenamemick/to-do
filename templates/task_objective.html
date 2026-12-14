@@ -1,10 +1,30 @@
-{% macro objective_picker(objectives, selected=none, hidden=true) %}
-<label class="task-modal-objective"{% if hidden %} hidden{% endif %}>Objective
-  <select name="objective_id"{% if not hidden and objectives %} required{% endif %}>
-    <option value="">{{ 'Choose an objective' if objectives else 'No objectives yet' }}</option>
-    {% for objective in objectives %}
-    <option value="{{ objective.id }}"{% if objective.id == selected %} selected{% endif %}>{{ objective.title }}</option>
-    {% endfor %}
-  </select>
-</label>
+{# A goal's objectives: a card like Dependencies and Dependents. Edit swaps the list for checkboxes. #}
+{% from 'icons.html' import icon %}
+{% macro objective_option(objective, checked=false) %}
+<label><input type="checkbox" name="objective_id" value="{{ objective.id }}"{% if checked %} checked{% endif %}><span>{{ objective.title }}</span></label>
+{%- endmacro %}
+
+{% macro objective_picker(objectives, selected=(), hidden=true) %}
+{% set selected_ids = selected | map(attribute='id') | list %}
+<section class="task-relationship task-modal-objective" aria-label="Objectives"{% if hidden %} hidden{% endif %}>
+  <header class="task-relationship-header">
+    {{ icon('goal', 14) }}
+    <h4>Objectives</h4>
+    <span class="task-relationship-count objective-count">{{ selected_ids | length }}</span>
+    <button type="button" class="task-modal-link objective-edit" onclick="toggleObjectiveEditing(this)" aria-expanded="false">Edit</button>
+  </header>
+  <div class="task-relationship-body">
+    <ul class="task-relationship-list objective-list">
+      {%- for objective in selected %}<li><span>{{ objective.title }}</span></li>{% endfor -%}
+    </ul>
+    <p class="task-relationship-empty objective-empty"{% if selected %} hidden{% endif %}>None</p>
+    <div class="objective-options" hidden>
+      {%- for objective in objectives %}
+      {{ objective_option(objective, objective.id in selected_ids) }}
+      {%- else %}
+      <p class="task-relationship-empty">No objectives yet. Add one on the Goals page.</p>
+      {%- endfor %}
+    </div>
+  </div>
+</section>
 {% endmacro %}

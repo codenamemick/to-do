@@ -48,14 +48,14 @@
     {% endif %}
 {% endmacro %}
 
-{% macro task_labels(task, now, urgent_cutoff, include_categories=true) %}
+{% macro task_labels(task, now, urgent_cutoff, include_categories=true, include_objectives=true) %}
   <div class="kanban-card-labels">
-    {% if task.base_status == 'Goal' and not task.recurring %}
-      {% if task.objective %}
-      <span class="task-label label-objective" title="Objective">{{ icon('goal', 12) }}{{ task.objective.title }}</span>
+    {% if include_objectives and task.base_status == 'Goal' and not task.recurring %}
+      {% for objective in task.objectives %}
+      <span class="task-label label-objective" title="Objective">{{ icon('goal', 12) }}{{ objective.title }}</span>
       {% else %}
       <span class="task-label label-objective label-no-objective" title="This goal needs an objective">No objective</span>
-      {% endif %}
+      {% endfor %}
     {% endif %}
     {% if include_categories %}{{ category_labels(task) }}{% endif %}
 

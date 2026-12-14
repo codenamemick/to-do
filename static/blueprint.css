@@ -16,6 +16,8 @@
   --dag-goal-surface: #e6efff;
   --dag-free-stroke: #9dbbe3;
   --dag-goal-stroke: #5d8ad9;
+  --dag-objective-surface: #fff5e2;
+  --dag-objective-stroke: #d29a3a;
 }
 
 :is(.app-header, .view-navigation, .task-views, .ai-sidebar, .modal) {
@@ -525,10 +527,15 @@ select.task-filter[hidden] {
   border-color: #d98a8a;
 }
 
+/* Done tasks: pale green, like the Habits page's done marks. */
 #calendar .calendar-status-complete {
-  border-color: var(--blueprint-border);
-  background: var(--blueprint-column);
-  color: var(--blueprint-muted);
+  border-color: #a5d6a7;
+  background: #e8f5e9;
+  color: #2e5e31;
+}
+
+#calendar .calendar-status-complete:hover {
+  background: #d7eed9;
 }
 
 #calendar .fc-popover {
@@ -630,8 +637,18 @@ select.task-filter[hidden] {
   color: var(--blueprint-muted);
   border-style: dashed;
 }
-.task-modal-objective { display: block; width: 100%; }
-.task-modal-objective select { display: block; width: 100%; margin-top: 4px; }
+/* A goal's Objectives card spans the Relationships grid, under Dependencies and Dependents. */
+.task-modal-objective { grid-column: 1 / -1; }
+.task-modal-objective[hidden], .task-modal-objective [hidden] { display: none; }
+.objective-list span { box-sizing: border-box; }
+.objective-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 200px; overflow: auto; padding: 4px; }
+.task-modal-form .objective-options label {
+  display: flex; flex-direction: row; align-items: center; gap: 7px; margin: 0; padding: 6px 5px;
+  border-radius: 4px; color: var(--blueprint-text); font-size: 12px; font-weight: 400; letter-spacing: normal; cursor: pointer;
+}
+.task-modal-form .objective-options label:hover { background: var(--blueprint-highlight); }
+.objective-options input { flex: none; width: auto; margin: 0; accent-color: var(--blueprint-blue); }
+.objective-options .task-relationship-empty { grid-column: 1 / -1; }
 .objective-dialog { width: min(420px, calc(100vw - 32px)); }
 .objective-dialog input[type="text"], .objective-dialog input[type="date"] {
   box-sizing: border-box;
@@ -698,3 +715,10 @@ select.task-filter[hidden] {
 #calendar .fc-timegrid-slot { height: 24px; }
 #calendar .fc-timegrid-slot-minor { border-top-style: none; }
 #calendar .fc-timegrid-event .fc-event-main { padding: 1px 4px; font-size: 12px; line-height: 1.25; }
+
+/* Objective nodes on the DAG. */
+.dag-objective-kicker {
+  display: inline-flex; align-items: center; gap: 4px; margin-bottom: 3px;
+  color: #8a5a12; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.dag-objective .task-title { font-weight: 700; }

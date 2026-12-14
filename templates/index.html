@@ -1875,7 +1875,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='taller-slots') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='dag-objectives') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
@@ -1971,6 +1971,7 @@
                 </div>
               </section>
               {% endfor %}
+              {{ objective_picker([]) }}
             </div>
           </section>
         </div>
@@ -2006,7 +2007,6 @@
               </label>
               <label><input type="checkbox" name="awaiting" onchange="updateCreateTaskStatusAndGoals()">Awaiting</label>
               <label><input type="checkbox" name="unknown_dependencies" onchange="updateCreateTaskStatusAndGoals()">Goal</label>
-              {{ objective_picker([]) }}
               {{ recurrence_settings(compact=true) }}
             </div>
           </section>
@@ -2628,7 +2628,10 @@
     [status, (_cs.getPropertyValue('--dag-' + status.toLowerCase() + '-surface') ||
       _cs.getPropertyValue('--status-' + status.toLowerCase() + '-surface')).trim()],
   ));
+  STATUS_SURFACES.Objective = _cs.getPropertyValue('--dag-objective-surface').trim();
   const NODE_STROKE_WIDTH = 1;
+  // Objectives are on the DAG above their goals, with negative node ids. They aren't tasks.
+  const isObjectiveNode = node => node?.kind === 'objective';
 
   function dagNodeStroke(node) {
     const stroke = _cs.getPropertyValue('--dag-' + node.status.toLowerCase() + '-stroke').trim();
@@ -3318,7 +3321,7 @@
       .attr('stroke', edgeColor)
       .attr('stroke-width', 2)
       .attr('stroke-linejoin', 'round')
-      .attr('stroke-dasharray', edge => edge.target.status === 'Goal' ? '6,4' : null)
+      .attr('stroke-dasharray', edge => edge.objective || edge.target.status === 'Goal' ? '6,4' : null)
       .attr('marker-end', edge => edge.redundant ? 'url(#arrowhead-red)' : 'url(#arrowhead)')
       .attr('fill', 'none')
       .style('pointer-events', 'none');
@@ -3374,13 +3377,14 @@
       .data(flowchartNodes)
       .enter()
       .append('g')
-      .attr('class', 'node')
+      .attr('class', d => isObjectiveNode(d) ? 'node node-objective' : 'node')
       .attr('transform', d => `translate(${d.x - d.width/2}, ${d.y - d.height/2})`)
       .style('cursor', 'grab')
       .call(nodeDrag)
       .on('dblclick', (event, d) => {
         event.stopPropagation();
-        openTask(d.id);
+        if (isObjectiveNode(d)) openObjective(d.objectiveId);
+        else openTask(d.id);
       });
 
     // Keep the status-colored outline around each pastel node.
@@ -3437,9 +3441,10 @@
       const ids = selectedNodeIds.size > 0
         ? [...selectedNodeIds]
         : (highlightedNodeId ? [highlightedNodeId] : []);
-      if (ids.length > 0) {
+      const taskIds = ids.filter(id => id > 0);
+      if (taskIds.length > 0) {
         event.preventDefault();
-        clipboardNodeIds = ids;
+        clipboardNodeIds = taskIds;
       }
       return;
     }
@@ -3497,7 +3502,10 @@
       const sourceId = selectedEdge.source.id;
       const targetId = selectedEdge.target.id;
       try {
-        const response = await fetch(`/task/${targetId}/remove-dependency/${sourceId}`, { method: 'POST' });
+        // A goal → objective link is unlinked; any other edge is a dependency.
+        const response = selectedEdge.objective
+          ? await fetch(`/api/objectives/${selectedEdge.target.objectiveId}/goals/${sourceId}`, { method: 'DELETE' })
+          : await fetch(`/task/${targetId}/remove-dependency/${sourceId}`, { method: 'POST' });
         const data = await response.json();
         if (data.success) {
           deselectEdge();
@@ -3510,9 +3518,10 @@
     }
 
     // Delete selected nodes (multi-select or single highlighted)
-    const idsToDelete = selectedNodeIds.size > 0
+    // Objectives are deleted from their own dialog, not with Backspace.
+    const idsToDelete = (selectedNodeIds.size > 0
       ? [...selectedNodeIds]
-      : (highlightedNodeId ? [highlightedNodeId] : []);
+      : (highlightedNodeId ? [highlightedNodeId] : [])).filter(id => id > 0);
 
     if (idsToDelete.length > 0) {
       event.preventDefault();
@@ -3858,8 +3867,12 @@
         // Edge already exists, don't create duplicate
         console.log('Edge already exists between these nodes');
       } else {
-        // Create dependency edge
-        createDependencyEdge(sourceId, targetId);
+        const ends = [edgeCreationState.sourceNode, targetNode];
+        const objective = ends.find(isObjectiveNode);
+        const goal = ends.find(node => !isObjectiveNode(node));
+        if (!objective) createDependencyEdge(sourceId, targetId);
+        else if (ends.every(isObjectiveNode) || goal.status !== 'Goal') alert('Objectives can only be linked to goals.');
+        else linkObjectiveGoal(objective.objectiveId, goal.id);
       }
     }
 
@@ -3878,6 +3891,13 @@
       }
     }
     return null;
+  }
+
+  async function linkObjectiveGoal(objectiveId, goalId) {
+    const result = await apiFetch(`/api/objectives/${objectiveId}/goals/${goalId}`, {method: 'POST'}, 'Failed to link the objective');
+    if (!result) return;
+    if (result.data?.error) { alert('Error: ' + result.data.error); return; }
+    await refreshFlowchart();
   }
 
   async function createDependencyEdge(fromId, toId) {
@@ -3955,6 +3975,7 @@
         const modal = document.getElementById('task-modal');
         modal.innerHTML = html;
         loadTaskCategories(modal);
+        syncObjectivePicker(modal.querySelector('.task-modal-objective')?.closest('form'));
         document.getElementById('overlay').style.display = 'block';
         modal.style.display = 'block';
         modal.scrollTop = 0;
@@ -4973,31 +4994,81 @@ function compareTasksForPicker(a, b) {
     document.getElementById('create-task-goals-section').hidden = goals.length === 0;
   }
 
-  // Goals pick an objective: the picker shows while Goal is ticked, and is required once objectives exist.
+  // Goals pick one or more objectives in a card under Relationships. It shows while Goal is ticked and needs a tick
+  // once objectives exist.
   function syncObjectivePicker(form) {
     const picker = form?.querySelector('.task-modal-objective');
     if (!picker) return;
     const isGoal = form.elements.unknown_dependencies.checked;
-    const select = picker.querySelector('select');
+    const boxes = [...picker.querySelectorAll('input[name="objective_id"]')];
+    const chosen = boxes.filter(box => box.checked);
     picker.hidden = !isGoal;
-    select.required = isGoal && select.options.length > 1;
+    picker.querySelector('.objective-count').textContent = chosen.length;
+    picker.querySelector('.objective-list').replaceChildren(...chosen.map(box => {
+      const item = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = box.closest('label').textContent.trim();
+      item.append(name);
+      return item;
+    }));
+    const editing = !picker.querySelector('.objective-options').hidden;
+    picker.querySelector('.objective-list').hidden = editing;
+    picker.querySelector('.objective-empty').hidden = editing || chosen.length > 0;
+    boxes.forEach(box => box.setCustomValidity(''));
+    if (isGoal && boxes.length && !chosen.length) boxes[0].setCustomValidity('Choose at least one objective.');
+  }
+
+  function toggleObjectiveEditing(button, editing) {
+    const picker = button.closest('.task-modal-objective');
+    const options = picker.querySelector('.objective-options');
+    editing ??= options.hidden;
+    options.hidden = !editing;
+    button.textContent = editing ? 'Done' : 'Edit';
+    button.setAttribute('aria-expanded', String(editing));
+    syncObjectivePicker(picker.closest('form'));
   }
 
   async function loadObjectiveOptions(form) {
-    const select = form.querySelector('.task-modal-objective select');
+    const picker = form.querySelector('.task-modal-objective');
     try {
       const {objectives} = await (await fetch('/api/objectives')).json();
-      select.replaceChildren(new Option(objectives.length ? 'Choose an objective' : 'No objectives yet', ''),
-                             ...objectives.map(objective => new Option(objective.title, objective.id)));
+      if (objectives.length) {
+        picker.querySelector('.objective-options').replaceChildren(...objectives.map(objective => {
+          const label = document.createElement('label');
+          const input = document.createElement('input');
+          const title = document.createElement('span');
+          input.type = 'checkbox';
+          input.name = 'objective_id';
+          input.value = String(objective.id);
+          title.textContent = objective.title;
+          label.append(input, title);
+          return label;
+        }));
+      }
     } catch (error) {
       console.error('Could not load objectives:', error);
     }
-    syncObjectivePicker(form);
+    // A new goal starts with the checklist open, since it needs at least one.
+    toggleObjectiveEditing(picker.querySelector('.objective-edit'), true);
   }
 
+  document.addEventListener('change', event => {
+    if (event.target.name === 'objective_id' && event.target.closest('.task-modal-objective')) syncObjectivePicker(event.target.form);
+  });
+  // An unticked card blocks saving: open its checklist so the browser can point at it.
+  document.addEventListener('invalid', event => {
+    const picker = event.target.closest?.('.task-modal-objective');
+    if (picker) toggleObjectiveEditing(picker.querySelector('.objective-edit'), true);
+  }, true);
+
   function objectiveData() {
+    if (currentView === 'flowchart') return flowchartData?.objectives || [];
     const data = document.getElementById('objective-data');
     return data ? JSON.parse(data.textContent) : [];
+  }
+
+  function refreshAfterObjectiveChange() {
+    return currentView === 'flowchart' ? refreshFlowchart() : refreshKanban();
   }
 
   let editingObjectiveId = null;
@@ -5044,7 +5115,7 @@ function compareTasksForPicker(a, b) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) return showObjectiveError(data.error || 'The objective couldn’t be saved.');
     document.getElementById('objective-dialog').close();
-    await refreshKanban();
+    await refreshAfterObjectiveChange();
   });
 
   document.getElementById('objective-delete').addEventListener('click', async () => {
@@ -5055,7 +5126,7 @@ function compareTasksForPicker(a, b) {
     const response = await fetch('/api/objectives/' + editingObjectiveId, {method: 'DELETE'});
     if (!response.ok) return showObjectiveError('The objective couldn’t be deleted.');
     document.getElementById('objective-dialog').close();
-    await refreshKanban();
+    await refreshAfterObjectiveChange();
   });
 
   // Reset create deps and dependents when modal opens

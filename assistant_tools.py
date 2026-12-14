@@ -95,7 +95,7 @@ def register_assistant_tools(ordered_kanban_actions, add_habit_entry, habit_entr
 
         if kind == "goals":
             goals = sorted((task for task in tasks if task.status == "Goal"), key=lambda task: task.title.casefold())
-            items = [{**task_brief(task), "objective": task.objective.title if task.objective else None,
+            items = [{**task_brief(task), "objectives": [objective.title for objective in task.objectives],
                       "open_prerequisites": len(task.incomplete_dependencies)} for task in goals]
             return listed(items, len(items))
 

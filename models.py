@@ -45,6 +45,14 @@ task_category = db.Table(
 )
 
 
+# A goal can serve several objectives.
+goal_objective = db.Table(
+    "goal_objective",
+    db.Column("task_id", db.Integer, db.ForeignKey("task.id"), primary_key=True),
+    db.Column("objective_id", db.Integer, db.ForeignKey("objective.id"), primary_key=True),
+)
+
+
 CATEGORY_PALETTE = {
     "#e3f2fd": "Powder blue", "#f3e5f5": "Lilac", "#fff3e0": "Cream",
     "#eeeeee": "Pearl grey", "#ffebee": "Pale rose", "#e8f5e9": "Soft green",
@@ -151,9 +159,11 @@ class Task(db.Model):
         cascade="all, delete-orphan",
     )
     categories = db.relationship("Category", secondary=task_category, order_by="Category.name_key")
-    # Every goal belongs to an objective. Kept on the task, so a goal keeps its objective if it's reopened.
+    # Legacy single objective, moved into goal_objective on start-up. Kept only so old databases still load.
     objective_id = db.Column(db.Integer, db.ForeignKey("objective.id"))
-    objective = db.relationship("Objective", backref=db.backref("tasks", lazy="select"))
+    # Every goal serves one or more objectives. Kept on the task, so a goal keeps them if it's reopened.
+    objectives = db.relationship("Objective", secondary=goal_objective, order_by="Objective.title",
+                                 backref=db.backref("tasks", lazy="select"))
 
     @property
     def is_complete(self):

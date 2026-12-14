@@ -129,7 +129,7 @@ def task_summary(task):
         "dependents": [task_reference(dependent) for dependent in open_dependents[:8]],
         "goals": [task_reference(goal) for goal in task.get_downstream_goals()[:5]],
         "completed": completed_on(task) if task.is_complete else None,
-        **({"objective": task.objective.title if task.objective else None} if task.base_status == "Goal" else {}),
+        **({"objectives": [objective.title for objective in task.objectives]} if task.base_status == "Goal" else {}),
     }
 
 

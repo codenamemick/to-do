@@ -71,6 +71,8 @@
                     <div class="task-relationship-grid">
                         {{ relationship('dependencies', 'Dependencies', task.incomplete_dependencies, 'openEditDependenciesPopup(' ~ task.id ~ ')', task.upstream_count) }}
                         {{ relationship('dependents', 'Dependents', active_dependents, 'openDependentsPopup(' ~ task.id ~ ', ' ~ (task.title | tojson) ~ ')', task.downstream_count) }}
+                        <input type="hidden" name="objective_present" value="1">
+                        {{ objective_picker(objectives, task.objectives, not task.unknown_dependencies) }}
                     </div>
                 </section>
             </div>
@@ -117,8 +119,6 @@
                         <label><input type="checkbox" name="awaiting" {% if task.awaiting %}checked{% endif %}>Awaiting</label>
                         <label><input type="checkbox" name="unknown_dependencies" {% if task.unknown_dependencies %}checked{% endif %}
                                       onchange="syncObjectivePicker(this.form)">Goal</label>
-                        <input type="hidden" name="objective_present" value="1">
-                        {{ objective_picker(objectives, task.objective_id, not task.unknown_dependencies) }}
                         {{ recurrence_settings(task, compact=true) }}
                     </div>
                 </section>

@@ -4,5 +4,5 @@
     {{ task_status_icons(task) }}
     <span class="task-title">{{ task.title }}</span>
   </div>
-  {{ task_labels(task, now, urgent_cutoff, include_categories=false) }}
+  {{ task_labels(task, now, urgent_cutoff, include_categories=false, include_objectives=false) }}
 </div>

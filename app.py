@@ -838,16 +838,17 @@ def parse_task_fields(form):
     }
 
 
-def objective_from_form(form, is_goal):
-    """The objective chosen in a task form. Only goals have one; other tasks are cleared."""
+def objectives_from_form(form, is_goal):
+    """The objectives ticked in a task form. Only goals have them; other tasks are cleared."""
     if not is_goal:
-        return None
-    value = form.get("objective_id") or ""
-    if not value:
-        return None
-    if not value.isdigit() or db.session.get(Objective, int(value)) is None:
-        raise TaskActionError("Choose an objective from the list.")
-    return int(value)
+        return []
+    values = {value for value in form.getlist("objective_id") if value}
+    if not all(value.isdigit() for value in values):
+        raise TaskActionError("Choose objectives from the list.")
+    objectives = Objective.query.filter(Objective.id.in_([int(value) for value in values])).all() if values else []
+    if len(objectives) != len(values):
+        raise TaskActionError("Choose objectives from the list.")
+    return sorted(objectives, key=lambda objective: objective.title.casefold())
 
 
 def objective_context(columns, page, objective_ids, include_no_objective):
@@ -855,11 +856,17 @@ def objective_context(columns, page, objective_ids, include_no_objective):
     if page != "goals":
         return {"objectives": [], "objective_options": []}
     rows = objective_rows()
+    # Goals grouped by objective, in the objectives' alphabetical order, then by title. Goals without one go last.
+    # A goal with several objectives sorts under the first one alphabetically.
+    def first_objective(task):
+        return min((objective.title.casefold() for objective in task.objectives), default="")
+    columns["Goal"].sort(key=lambda task: (not task.objectives, first_objective(task), task.title.casefold()))
     options = [{"id": "none", "title": "No objective"}] + [{"id": row["id"], "title": row["title"]} for row in rows]
     selected = set(objective_ids) & {row["id"] for row in rows}
     if selected or include_no_objective:
-        columns["Goal"] = [task for task in columns["Goal"] if task.objective_id in selected
-                           or (include_no_objective and task.objective_id is None)]
+        columns["Goal"] = [task for task in columns["Goal"]
+                           if selected & {objective.id for objective in task.objectives}
+                           or (include_no_objective and not task.objectives)]
         rows = [row for row in rows if row["id"] in selected]
     return {"objectives": rows, "objective_options": options}
 
@@ -871,8 +878,7 @@ def objective_rows():
              "deadline_label": f"{objective.deadline:%b} {objective.deadline.day}, {objective.deadline.year}" if objective.deadline else "",
              "goals": [{"id": goal.id, "title": goal.title} for goal in objective.open_goals]}
             for objective in objectives]
-    # Objectives with the most open goals first, then by deadline and title.
-    rows.sort(key=lambda row: (-len(row["goals"]), row["deadline"] or "9999", row["title"].casefold()))
+    rows.sort(key=lambda row: row["title"].casefold())
     return rows
 
 
@@ -929,7 +935,7 @@ def delete_objective(objective_id):
     begin_task_write()
     objective = db.get_or_404(Objective, objective_id)
     # Its goals stay, without an objective, until they're given another.
-    Task.query.filter_by(objective_id=objective.id).update({"objective_id": None})
+    objective.tasks.clear()
     db.session.delete(objective)
     db.session.commit()
     return "", 204
@@ -1054,7 +1060,7 @@ def update_task_category(task_id):
 def create_task():
     try:
         fields = {**parse_task_fields(request.form), **recurrence_from_form(request.form)}
-        fields["objective_id"] = objective_from_form(request.form, fields["unknown_dependencies"])
+        fields["objectives"] = objectives_from_form(request.form, fields["unknown_dependencies"])
     except TaskActionError as error:
         return jsonify(error=str(error)), error.status
     if "categories_present" in request.form:
@@ -1193,7 +1199,7 @@ def update_task(task_id):
     fields = parse_task_fields(request.form)
     if "objective_present" in request.form:
         try:
-            fields["objective_id"] = objective_from_form(request.form, fields["unknown_dependencies"])
+            fields["objectives"] = objectives_from_form(request.form, fields["unknown_dependencies"])
         except TaskActionError as error:
             return jsonify(error=str(error)), error.status
     if "recurrence_settings_present" in request.form or "recurring" in request.form:
@@ -1610,7 +1616,46 @@ def graph_data():
         }
         edges.append(edge_data)
 
-    return jsonify({'nodes': nodes, 'edges': edges, 'goals': goal_filter_options(tasks)})
+    # Objectives sit above their goals. Their node ids are negative so they never clash with task ids.
+    # With no filter every objective shows, so an unlinked one can be connected to a goal by dragging.
+    objective_ids = {objective.id for task_id in tasks_in_goal_trees for objective in task_by_id[task_id].objectives
+                     if task_by_id[task_id].status == "Goal"}
+    rows = []
+    if not types or "goal" in types:
+        rows = [row for row in objective_rows() if related is None or row["id"] in objective_ids]
+    for row in rows:
+        nodes.append({'id': -row["id"], 'objectiveId': row["id"], 'kind': 'objective', 'label': row["title"],
+                      'status': 'Objective', 'card_html': render_template('dag_objective.html', objective=row)})
+        for goal in row["goals"]:
+            if goal["id"] in tasks_in_goal_trees:
+                edges.append({'from': goal["id"], 'to': -row["id"], 'objective': True, 'dashes': True, 'redundant': False})
+
+    return jsonify({'nodes': nodes, 'edges': edges, 'goals': goal_filter_options(tasks), 'objectives': rows})
+
+
+@app.post("/api/objectives/<int:objective_id>/goals/<int:task_id>")
+def link_objective_goal(objective_id, task_id):
+    """Link a goal to an objective, e.g. by connecting them on the DAG."""
+    begin_task_write()
+    objective = db.get_or_404(Objective, objective_id)
+    task = db.get_or_404(Task, task_id)
+    if task.deleted or not task.unknown_dependencies or task.recurring:
+        return jsonify(error="Only goals can be linked to an objective."), 400
+    if objective not in task.objectives:
+        task.objectives.append(objective)
+    db.session.commit()
+    return jsonify(success=True)
+
+
+@app.delete("/api/objectives/<int:objective_id>/goals/<int:task_id>")
+def unlink_objective_goal(objective_id, task_id):
+    begin_task_write()
+    objective = db.get_or_404(Objective, objective_id)
+    task = db.get_or_404(Task, task_id)
+    if objective in task.objectives:
+        task.objectives.remove(objective)
+    db.session.commit()
+    return jsonify(success=True)
 
 
 @app.route("/api/create-dependency", methods=["POST"])
@@ -1665,6 +1710,12 @@ def initialize_database():
             connection.exec_driver_sql("ALTER TABLE category ADD COLUMN color VARCHAR(7)")
         if "objective_id" not in {column["name"] for column in inspect(connection).get_columns("task")}:
             connection.exec_driver_sql("ALTER TABLE task ADD COLUMN objective_id INTEGER REFERENCES objective(id)")
+        # Goals used to have one objective. Move it into goal_objective once, then clear the old column.
+        connection.exec_driver_sql(
+            "INSERT OR IGNORE INTO goal_objective (task_id, objective_id) "
+            "SELECT id, objective_id FROM task WHERE objective_id IS NOT NULL"
+        )
+        connection.exec_driver_sql("UPDATE task SET objective_id = NULL WHERE objective_id IS NOT NULL")
 
 
 if __name__ == "__main__":
