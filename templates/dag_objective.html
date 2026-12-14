@@ -1,6 +1,0 @@
-{% from 'icons.html' import icon %}
-<div class="dag-card-content dag-objective">
-  <div class="dag-objective-kicker">{{ icon('goal', 12) }}Objective</div>
-  <div class="kanban-card-header"><span class="task-title">{{ objective.title }}</span></div>
-  {% if objective.deadline %}<div class="kanban-card-labels"><span class="task-label label-deadline">{{ objective.deadline_label }}</span></div>{% endif %}
-</div>

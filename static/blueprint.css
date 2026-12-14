@@ -637,34 +637,6 @@ select.task-filter[hidden] {
   color: var(--blueprint-muted);
   border-style: dashed;
 }
-/* A goal's Objectives card spans the Relationships grid, under Dependencies and Dependents. */
-.task-modal-objective { grid-column: 1 / -1; }
-.task-modal-objective[hidden], .task-modal-objective [hidden] { display: none; }
-.objective-list span { box-sizing: border-box; }
-.objective-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 200px; overflow: auto; padding: 4px; }
-.task-modal-form .objective-options label {
-  display: flex; flex-direction: row; align-items: center; gap: 7px; margin: 0; padding: 6px 5px;
-  border-radius: 4px; color: var(--blueprint-text); font-size: 12px; font-weight: 400; letter-spacing: normal; cursor: pointer;
-}
-.task-modal-form .objective-options label:hover { background: var(--blueprint-highlight); }
-.objective-options input { flex: none; width: auto; margin: 0; accent-color: var(--blueprint-blue); }
-.objective-options .task-relationship-empty { grid-column: 1 / -1; }
-.objective-dialog { width: min(420px, calc(100vw - 32px)); }
-.objective-dialog input[type="text"], .objective-dialog input[type="date"] {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 36px;
-  margin: 5px 0 12px;
-  padding: 5px 8px;
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  font: inherit;
-}
-.objective-dialog h3 { margin: 4px 0 6px; font-size: 13px; }
-.objective-dialog ul { margin: 0 0 12px; padding-left: 18px; }
-.objective-actions { display: flex; align-items: center; gap: 8px; }
-.objective-actions > span { flex: 1; }
-
 /* To do page: the task list on the left, the calendar on the right. Goals shows the list alone. */
 .board-split {
   display: flex;

@@ -238,6 +238,7 @@
     .status-Awaiting   { background: #eeeeee; color: #757575; }
     .status-Event      { background: #fff3e0; color: #da8f1f; }
     .status-Goal       { background: #f3e5f5; color: #9300ef; }
+    .status-Objective  { background: #fff5e2; color: #8a5a12; }
     .status-Habit      { background: #e8f5e9; color: #2e7d32; }
     .status-Complete   { background: #e8f5e9; color: #4caf50; }
 
@@ -1260,6 +1261,7 @@
     .dependency-list li.dep-status-Awaiting { background: #eeeeee; color: #616161; }
     .dependency-list li.dep-status-Event { background: #fff3e0; color: #e65100; }
     .dependency-list li.dep-status-Goal { background: #f3e5f5; color: #7b1fa2; }
+    .dependency-list li.dep-status-Objective { background: #fff5e2; color: #8a5a12; }
     .dependency-list li.dep-status-Complete { background: #e8f5e9; color: #2e7d32; }
 
     /* Compact checkbox styling for top-right section */
@@ -1875,7 +1877,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='dag-objectives') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='objective-tasks') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
@@ -1933,7 +1935,6 @@
   <!-- Add Task Modal -->
   {% from 'task_categories.html' import category_picker %}
   {% from 'task_recurrence.html' import recurrence_settings %}
-  {% from 'task_objective.html' import objective_picker %}
   <div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="create-task-title" style="display:none;">
     <header class="task-modal-header">
       <h2 id="create-task-title"><span class="task-modal-symbol">{{ icon('plus') }}</span>New task</h2>
@@ -1971,7 +1972,6 @@
                 </div>
               </section>
               {% endfor %}
-              {{ objective_picker([]) }}
             </div>
           </section>
         </div>
@@ -2007,6 +2007,7 @@
               </label>
               <label><input type="checkbox" name="awaiting" onchange="updateCreateTaskStatusAndGoals()">Awaiting</label>
               <label><input type="checkbox" name="unknown_dependencies" onchange="updateCreateTaskStatusAndGoals()">Goal</label>
+              <label><input type="checkbox" name="is_objective" onchange="updateCreateTaskStatusAndGoals()">Objective</label>
               {{ recurrence_settings(compact=true) }}
             </div>
           </section>
@@ -2053,6 +2054,11 @@
         <option value="done">Done</option>
         <option value="all">All</option>
       </select>
+      <select id="dag-completion-filter" class="task-filter" aria-label="Status on the DAG" hidden>
+        <option value="todo">To do</option>
+        <option value="done">Done</option>
+        <option value="all">All</option>
+      </select>
       <select id="scheduled-filter" class="task-filter" aria-label="Scheduled">
         <option value="">Scheduled · All</option>
         <option value="yes">Scheduled</option>
@@ -2079,6 +2085,7 @@
             <label><input type="checkbox" value="todo"><span>To do</span></label>
             <label><input type="checkbox" value="habit"><span>Habit</span></label>
             <label><input type="checkbox" value="goal"><span>Goal</span></label>
+            <label><input type="checkbox" value="objective"><span>Objective</span></label>
           </div>
           <button id="type-filter-reset" class="btn btn-secondary" type="button">Clear type filter</button>
         </div>
@@ -2208,28 +2215,6 @@
     <div class="habit-completion-actions">
       <button id="habit-completion-cancel" type="button" class="btn btn-secondary">Cancel</button>
       <button id="habit-completion-save" type="submit" class="btn btn-primary">Save entry</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="objective-dialog" class="habit-completion-dialog objective-dialog" aria-labelledby="objective-dialog-title">
-  <form id="objective-form">
-    <h2 id="objective-dialog-title">Objective</h2>
-    <label for="objective-title">Title</label>
-    <input id="objective-title" name="title" type="text" maxlength="200" required>
-    <label for="objective-description">Description (optional)</label>
-    <textarea id="objective-description" name="description" maxlength="4000" rows="3"></textarea>
-    <label for="objective-deadline">Deadline (optional)</label>
-    <input id="objective-deadline" name="deadline" type="date">
-    <div id="objective-goals-section" hidden>
-      <h3>Goals</h3>
-      <ul id="objective-goals"></ul>
-    </div>
-    <p id="objective-error" role="alert" hidden></p>
-    <div class="habit-completion-actions objective-actions">
-      <button id="objective-delete" type="button" class="task-modal-delete" hidden>{{ icon('trash', 15) }}Delete</button>
-      <span></span>
-      <button type="button" class="btn btn-secondary" onclick="document.getElementById('objective-dialog').close()">Cancel</button>
-      <button type="submit" class="btn btn-primary">Save</button>
     </div>
   </form>
 </dialog>
@@ -2621,6 +2606,7 @@
     'Awaiting':  _cs.getPropertyValue('--status-awaiting').trim(),
     'Event':     _cs.getPropertyValue('--status-event').trim(),
     'Goal':      _cs.getPropertyValue('--status-goal').trim(),
+    'Objective': _cs.getPropertyValue('--dag-objective-stroke').trim(),
     'Complete':  _cs.getPropertyValue('--status-complete').trim(),
   };
 
@@ -2628,10 +2614,7 @@
     [status, (_cs.getPropertyValue('--dag-' + status.toLowerCase() + '-surface') ||
       _cs.getPropertyValue('--status-' + status.toLowerCase() + '-surface')).trim()],
   ));
-  STATUS_SURFACES.Objective = _cs.getPropertyValue('--dag-objective-surface').trim();
   const NODE_STROKE_WIDTH = 1;
-  // Objectives are on the DAG above their goals, with negative node ids. They aren't tasks.
-  const isObjectiveNode = node => node?.kind === 'objective';
 
   function dagNodeStroke(node) {
     const stroke = _cs.getPropertyValue('--dag-' + node.status.toLowerCase() + '-stroke').trim();
@@ -2709,6 +2692,16 @@
     scheduledFilter.addEventListener('change', () => {
       localStorage.setItem(scheduledKey, scheduledFilter.value);
       refreshKanban();
+    });
+
+    // The DAG has its own status filter, kept apart from the To do page's.
+    const dagCompletion = document.getElementById('dag-completion-filter');
+    const dagCompletionKey = 'pmtool_dag_completion';
+    dagCompletion.value = localStorage.getItem(dagCompletionKey) || 'todo';
+    if (!dagCompletion.value) dagCompletion.value = 'todo';
+    dagCompletion.addEventListener('change', () => {
+      localStorage.setItem(dagCompletionKey, dagCompletion.value);
+      if (currentView === 'flowchart') refreshFlowchart({fitOnOpen: true});
     });
 
     const completionModes = [...completion.options].map(option => option.value);
@@ -2937,6 +2930,7 @@
         dateMenu.hidden = view !== 'todo';
         scheduledFilter.hidden = view !== 'todo';
         types.hidden = view !== 'flowchart';
+        dagCompletion.hidden = view !== 'flowchart';
         // The Goals page filters by objective instead of by related tasks.
         goals.hidden = view === 'goals';
         objectives.hidden = view !== 'goals';
@@ -2952,6 +2946,7 @@
         if (kanban && currentView === 'goals') [...selectedObjectives].sort().forEach(id => params.append('objective_id', id));
         if (!kanban) {
           [...selectedTypes].sort().forEach(type => params.append('type', type));
+          if (dagCompletion.value !== 'todo') params.set('completion', dagCompletion.value);
         } else {
           params.set('page', currentView === 'goals' ? 'goals' : 'todo');
           // The To do page's filters don't carry over to Goals, which shows open goals by objective only.
@@ -3047,7 +3042,7 @@
         flowchartNodes = [];
         flowchartEdges = [];
         showFlowchartMessage(container, query
-          ? 'Nothing on the DAG is linked to the selected tasks.'
+          ? 'Nothing on the DAG matches these filters.'
           : 'Create a goal and link its tasks to see them on the DAG.');
         return;
       }
@@ -3321,7 +3316,7 @@
       .attr('stroke', edgeColor)
       .attr('stroke-width', 2)
       .attr('stroke-linejoin', 'round')
-      .attr('stroke-dasharray', edge => edge.objective || edge.target.status === 'Goal' ? '6,4' : null)
+      .attr('stroke-dasharray', edge => edge.dashes ? '6,4' : null)
       .attr('marker-end', edge => edge.redundant ? 'url(#arrowhead-red)' : 'url(#arrowhead)')
       .attr('fill', 'none')
       .style('pointer-events', 'none');
@@ -3377,14 +3372,13 @@
       .data(flowchartNodes)
       .enter()
       .append('g')
-      .attr('class', d => isObjectiveNode(d) ? 'node node-objective' : 'node')
+      .attr('class', d => d.status === 'Objective' ? 'node node-objective' : 'node')
       .attr('transform', d => `translate(${d.x - d.width/2}, ${d.y - d.height/2})`)
       .style('cursor', 'grab')
       .call(nodeDrag)
       .on('dblclick', (event, d) => {
         event.stopPropagation();
-        if (isObjectiveNode(d)) openObjective(d.objectiveId);
-        else openTask(d.id);
+        openTask(d.id);
       });
 
     // Keep the status-colored outline around each pastel node.
@@ -3441,10 +3435,9 @@
       const ids = selectedNodeIds.size > 0
         ? [...selectedNodeIds]
         : (highlightedNodeId ? [highlightedNodeId] : []);
-      const taskIds = ids.filter(id => id > 0);
-      if (taskIds.length > 0) {
+      if (ids.length > 0) {
         event.preventDefault();
-        clipboardNodeIds = taskIds;
+        clipboardNodeIds = ids;
       }
       return;
     }
@@ -3502,10 +3495,7 @@
       const sourceId = selectedEdge.source.id;
       const targetId = selectedEdge.target.id;
       try {
-        // A goal → objective link is unlinked; any other edge is a dependency.
-        const response = selectedEdge.objective
-          ? await fetch(`/api/objectives/${selectedEdge.target.objectiveId}/goals/${sourceId}`, { method: 'DELETE' })
-          : await fetch(`/task/${targetId}/remove-dependency/${sourceId}`, { method: 'POST' });
+        const response = await fetch(`/task/${targetId}/remove-dependency/${sourceId}`, { method: 'POST' });
         const data = await response.json();
         if (data.success) {
           deselectEdge();
@@ -3518,10 +3508,9 @@
     }
 
     // Delete selected nodes (multi-select or single highlighted)
-    // Objectives are deleted from their own dialog, not with Backspace.
-    const idsToDelete = (selectedNodeIds.size > 0
+    const idsToDelete = selectedNodeIds.size > 0
       ? [...selectedNodeIds]
-      : (highlightedNodeId ? [highlightedNodeId] : [])).filter(id => id > 0);
+      : (highlightedNodeId ? [highlightedNodeId] : []);
 
     if (idsToDelete.length > 0) {
       event.preventDefault();
@@ -3867,12 +3856,8 @@
         // Edge already exists, don't create duplicate
         console.log('Edge already exists between these nodes');
       } else {
-        const ends = [edgeCreationState.sourceNode, targetNode];
-        const objective = ends.find(isObjectiveNode);
-        const goal = ends.find(node => !isObjectiveNode(node));
-        if (!objective) createDependencyEdge(sourceId, targetId);
-        else if (ends.every(isObjectiveNode) || goal.status !== 'Goal') alert('Objectives can only be linked to goals.');
-        else linkObjectiveGoal(objective.objectiveId, goal.id);
+        // Create dependency edge
+        createDependencyEdge(sourceId, targetId);
       }
     }
 
@@ -3891,13 +3876,6 @@
       }
     }
     return null;
-  }
-
-  async function linkObjectiveGoal(objectiveId, goalId) {
-    const result = await apiFetch(`/api/objectives/${objectiveId}/goals/${goalId}`, {method: 'POST'}, 'Failed to link the objective');
-    if (!result) return;
-    if (result.data?.error) { alert('Error: ' + result.data.error); return; }
-    await refreshFlowchart();
   }
 
   async function createDependencyEdge(fromId, toId) {
@@ -3975,7 +3953,6 @@
         const modal = document.getElementById('task-modal');
         modal.innerHTML = html;
         loadTaskCategories(modal);
-        syncObjectivePicker(modal.querySelector('.task-modal-objective')?.closest('form'));
         document.getElementById('overlay').style.display = 'block';
         modal.style.display = 'block';
         modal.scrollTop = 0;
@@ -4959,12 +4936,15 @@ function compareTasksForPicker(a, b) {
 
     // Check checkboxes - these override dependency-based status
     const isGoal = document.querySelector('#create-task-form input[name="unknown_dependencies"]')?.checked;
+    const isObjective = document.querySelector('#create-task-form input[name="is_objective"]')?.checked;
     const isAwaiting = document.querySelector('#create-task-form input[name="awaiting"]')?.checked;
     const isEvent = document.getElementById('create-fixed-time-checkbox')?.checked;
     const isRecurring = document.getElementById('create-task-form').elements.recurring.checked;
 
     if (isRecurring) {
       status = 'Habit';
+    } else if (isObjective) {
+      status = 'Objective';
     } else if (isGoal) {
       status = 'Goal';
     } else if (isAwaiting) {
@@ -4972,8 +4952,6 @@ function compareTasksForPicker(a, b) {
     } else if (isEvent) {
       status = 'Event';
     }
-
-    syncObjectivePicker(document.getElementById('create-task-form'));
 
     // Update status display
     statusContainer.innerHTML = `<span class="status-badge status-${status}">${statusText(status)}</span>`;
@@ -4994,139 +4972,13 @@ function compareTasksForPicker(a, b) {
     document.getElementById('create-task-goals-section').hidden = goals.length === 0;
   }
 
-  // Goals pick one or more objectives in a card under Relationships. It shows while Goal is ticked and needs a tick
-  // once objectives exist.
-  function syncObjectivePicker(form) {
-    const picker = form?.querySelector('.task-modal-objective');
-    if (!picker) return;
-    const isGoal = form.elements.unknown_dependencies.checked;
-    const boxes = [...picker.querySelectorAll('input[name="objective_id"]')];
-    const chosen = boxes.filter(box => box.checked);
-    picker.hidden = !isGoal;
-    picker.querySelector('.objective-count').textContent = chosen.length;
-    picker.querySelector('.objective-list').replaceChildren(...chosen.map(box => {
-      const item = document.createElement('li');
-      const name = document.createElement('span');
-      name.textContent = box.closest('label').textContent.trim();
-      item.append(name);
-      return item;
-    }));
-    const editing = !picker.querySelector('.objective-options').hidden;
-    picker.querySelector('.objective-list').hidden = editing;
-    picker.querySelector('.objective-empty').hidden = editing || chosen.length > 0;
-    boxes.forEach(box => box.setCustomValidity(''));
-    if (isGoal && boxes.length && !chosen.length) boxes[0].setCustomValidity('Choose at least one objective.');
-  }
-
-  function toggleObjectiveEditing(button, editing) {
-    const picker = button.closest('.task-modal-objective');
-    const options = picker.querySelector('.objective-options');
-    editing ??= options.hidden;
-    options.hidden = !editing;
-    button.textContent = editing ? 'Done' : 'Edit';
-    button.setAttribute('aria-expanded', String(editing));
-    syncObjectivePicker(picker.closest('form'));
-  }
-
-  async function loadObjectiveOptions(form) {
-    const picker = form.querySelector('.task-modal-objective');
-    try {
-      const {objectives} = await (await fetch('/api/objectives')).json();
-      if (objectives.length) {
-        picker.querySelector('.objective-options').replaceChildren(...objectives.map(objective => {
-          const label = document.createElement('label');
-          const input = document.createElement('input');
-          const title = document.createElement('span');
-          input.type = 'checkbox';
-          input.name = 'objective_id';
-          input.value = String(objective.id);
-          title.textContent = objective.title;
-          label.append(input, title);
-          return label;
-        }));
-      }
-    } catch (error) {
-      console.error('Could not load objectives:', error);
-    }
-    // A new goal starts with the checklist open, since it needs at least one.
-    toggleObjectiveEditing(picker.querySelector('.objective-edit'), true);
-  }
-
+  // Goal and Objective are separate task types: ticking one clears the other.
   document.addEventListener('change', event => {
-    if (event.target.name === 'objective_id' && event.target.closest('.task-modal-objective')) syncObjectivePicker(event.target.form);
-  });
-  // An unticked card blocks saving: open its checklist so the browser can point at it.
-  document.addEventListener('invalid', event => {
-    const picker = event.target.closest?.('.task-modal-objective');
-    if (picker) toggleObjectiveEditing(picker.querySelector('.objective-edit'), true);
-  }, true);
-
-  function objectiveData() {
-    if (currentView === 'flowchart') return flowchartData?.objectives || [];
-    const data = document.getElementById('objective-data');
-    return data ? JSON.parse(data.textContent) : [];
-  }
-
-  function refreshAfterObjectiveChange() {
-    return currentView === 'flowchart' ? refreshFlowchart() : refreshKanban();
-  }
-
-  let editingObjectiveId = null;
-  function openObjective(id = null) {
-    const objective = objectiveData().find(item => item.id === id) || {title: '', description: '', deadline: '', goals: []};
-    editingObjectiveId = id;
-    const form = document.getElementById('objective-form');
-    form.elements.title.value = objective.title;
-    form.elements.description.value = objective.description;
-    form.elements.deadline.value = objective.deadline;
-    document.getElementById('objective-dialog-title').textContent = id ? 'Objective' : 'New objective';
-    document.getElementById('objective-delete').hidden = !id;
-    document.getElementById('objective-error').hidden = true;
-    const goals = document.getElementById('objective-goals');
-    goals.replaceChildren(...objective.goals.map(goal => {
-      const item = document.createElement('li');
-      const link = document.createElement('button');
-      link.type = 'button';
-      link.className = 'task-modal-link';
-      link.textContent = goal.title;
-      link.addEventListener('click', () => { document.getElementById('objective-dialog').close(); openTask(goal.id); });
-      item.append(link);
-      return item;
-    }));
-    document.getElementById('objective-goals-section').hidden = !objective.goals.length;
-    document.getElementById('objective-dialog').showModal();
-    form.elements.title.focus();
-  }
-
-  function showObjectiveError(message) {
-    const error = document.getElementById('objective-error');
-    error.textContent = message;
-    error.hidden = false;
-  }
-
-  document.getElementById('objective-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const form = event.target;
-    const body = JSON.stringify({title: form.elements.title.value, description: form.elements.description.value,
-                                 deadline: form.elements.deadline.value});
-    const response = await fetch('/api/objectives' + (editingObjectiveId ? '/' + editingObjectiveId : ''), {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body,
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) return showObjectiveError(data.error || 'The objective couldn’t be saved.');
-    document.getElementById('objective-dialog').close();
-    await refreshAfterObjectiveChange();
-  });
-
-  document.getElementById('objective-delete').addEventListener('click', async () => {
-    const objective = objectiveData().find(item => item.id === editingObjectiveId);
-    const count = objective?.goals.length || 0;
-    const warning = count ? ` Its ${count} goal${count > 1 ? 's' : ''} will need another objective.` : '';
-    if (!confirm(`Delete “${objective?.title}”?${warning}`)) return;
-    const response = await fetch('/api/objectives/' + editingObjectiveId, {method: 'DELETE'});
-    if (!response.ok) return showObjectiveError('The objective couldn’t be deleted.');
-    document.getElementById('objective-dialog').close();
-    await refreshAfterObjectiveChange();
+    const box = event.target;
+    if (!['unknown_dependencies', 'is_objective'].includes(box.name) || !box.checked || !box.form) return;
+    const other = box.form.elements[box.name === 'is_objective' ? 'unknown_dependencies' : 'is_objective'];
+    if (other) other.checked = false;
+    if (box.form.id === 'create-task-form') updateCreateTaskStatusAndGoals();
   });
 
   // Reset create deps and dependents when modal opens
@@ -5135,6 +4987,7 @@ function compareTasksForPicker(a, b) {
     const form = document.getElementById('create-task-form');
     if (column) {
       form.elements.unknown_dependencies.checked = column === 'Goal';
+      form.elements.is_objective.checked = column === 'Objective';
       form.elements.recurring.checked = column === 'Habits';
       form.elements.awaiting.checked = false;
       form.elements.fixed_time.checked = false;
@@ -5142,7 +4995,6 @@ function compareTasksForPicker(a, b) {
     syncRecurrence(form);
     updateScheduleDependentOptions('create');
     loadTaskCategories(form);
-    loadObjectiveOptions(form);
     selectedCreateDeps.clear();
     selectedCreateDependents.clear();
     updateCreateDepsDisplay();

@@ -45,14 +45,6 @@ task_category = db.Table(
 )
 
 
-# A goal can serve several objectives.
-goal_objective = db.Table(
-    "goal_objective",
-    db.Column("task_id", db.Integer, db.ForeignKey("task.id"), primary_key=True),
-    db.Column("objective_id", db.Integer, db.ForeignKey("objective.id"), primary_key=True),
-)
-
-
 CATEGORY_PALETTE = {
     "#e3f2fd": "Powder blue", "#f3e5f5": "Lilac", "#fff3e0": "Cream",
     "#eeeeee": "Pearl grey", "#ffebee": "Pale rose", "#e8f5e9": "Soft green",
@@ -95,19 +87,6 @@ class Category(db.Model):
 
 
 # Task table
-class Objective(db.Model):
-    """What a group of goals is for. Objectives live on the Goals page only: they aren't tasks and aren't in the DAG."""
-    id = db.Column(db.Integer, primary_key=True)
-    title = db.Column(db.String(200), nullable=False)
-    description = db.Column(db.Text)
-    deadline = db.Column(db.DateTime)
-    created_datetime = db.Column(db.DateTime)
-
-    @property
-    def open_goals(self):
-        return [task for task in self.tasks if not task.deleted and task.base_status == "Goal" and not task.is_complete]
-
-
 class Task(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), nullable=False)
@@ -159,11 +138,21 @@ class Task(db.Model):
         cascade="all, delete-orphan",
     )
     categories = db.relationship("Category", secondary=task_category, order_by="Category.name_key")
-    # Legacy single objective, moved into goal_objective on start-up. Kept only so old databases still load.
-    objective_id = db.Column(db.Integer, db.ForeignKey("objective.id"))
-    # Every goal serves one or more objectives. Kept on the task, so a goal keeps them if it's reopened.
-    objectives = db.relationship("Objective", secondary=goal_objective, order_by="Objective.title",
-                                 backref=db.backref("tasks", lazy="select"))
+    # An objective is a task type above goals: it depends on the goals that serve it.
+    is_objective = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
+
+    @property
+    def objectives(self):
+        """The objectives that depend on this goal, by title."""
+        found = [edge.task for edge in self.dependents if edge.task.is_objective and not edge.task.deleted]
+        return sorted(found, key=lambda task: task.title.casefold())
+
+    @property
+    def objective_goals(self):
+        """An objective's open goals: the goals it depends on."""
+        found = [edge.depends_on_task for edge in self.dependencies
+                 if not edge.depends_on_task.deleted and edge.depends_on_task.status == "Goal"]
+        return sorted(found, key=lambda task: task.title.casefold())
 
     @property
     def is_complete(self):
@@ -212,6 +201,8 @@ class Task(db.Model):
     @property
     def base_status(self):
         """Task status before completion and blocking are applied."""
+        if self.is_objective:
+            return 'Objective'
         if self.fixed_time:
             return 'Event'
         if self.unknown_dependencies:

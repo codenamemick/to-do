@@ -28,17 +28,16 @@
 
 {# One page at a time: To do (actions) or Goals. Habits live on the Habits page. #}
 {% if board_page == 'goals' %}
-<script type="application/json" id="objective-data">{{ objectives | tojson }}</script>
 <div class="kanban-column board-page objectives-column">
   <div class="kanban-column-header">
     <h4>{{ icon('goal') }}Objectives</h4>
     <button type="button" class="kanban-column-add" aria-label="Add objective" title="Add objective"
-            onclick="openObjective()"><span aria-hidden="true">+</span></button>
+            onclick="openModal('Objective')"><span aria-hidden="true">+</span></button>
   </div>
   <div class="kanban-column-body">
     <ul>
       {% for objective in objectives %}
-      <li class="objective-card" data-objective-id="{{ objective.id }}" onclick="openObjective({{ objective.id }})">
+      <li class="objective-card" data-objective-id="{{ objective.id }}" onclick="openTask({{ objective.id }})">
         <div class="kanban-card-header"><span class="task-title">{{ objective.title }}</span></div>
         <div class="kanban-card-labels">
           <span class="task-label">{{ objective.goals | length }} {{ 'goal' if objective.goals | length == 1 else 'goals' }}</span>

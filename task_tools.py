@@ -31,7 +31,7 @@ DEFAULT_DURATION_HOURS = 0.25  # 15 minutes
 
 
 def new_task(**fields):
-    if fields.get("estimated_duration") is None and not fields.get("unknown_dependencies"):
+    if fields.get("estimated_duration") is None and not fields.get("unknown_dependencies") and not fields.get("is_objective"):
         fields["estimated_duration"] = DEFAULT_DURATION_HOURS
     task = Task(**fields, created_datetime=datetime.now())
     db.session.add(task)
@@ -130,6 +130,7 @@ def task_summary(task):
         "goals": [task_reference(goal) for goal in task.get_downstream_goals()[:5]],
         "completed": completed_on(task) if task.is_complete else None,
         **({"objectives": [objective.title for objective in task.objectives]} if task.base_status == "Goal" else {}),
+        **({"goals": [goal.title for goal in task.objective_goals]} if task.base_status == "Objective" else {}),
     }
 
 
@@ -551,9 +552,9 @@ TASK_SEARCH = task_tool(
 )
 LIST_TASKS = task_tool(
     "list_tasks", "List tasks by date or kind: scheduled (calendar tasks and events), due (deadlines), "
-    "completed, todo (ready actions in To do order), goals, habits (with their logged days), or categories (the "
+    "completed, todo (ready actions in To do order), goals, objectives (with their goals), habits (with their logged days), or categories (the "
     "category names). Dates are YYYY-MM-DD; both default to a sensible range around today.", {
-        "kind": {"type": "string", "enum": ["scheduled", "due", "completed", "todo", "goals", "habits", "categories"]},
+        "kind": {"type": "string", "enum": ["scheduled", "due", "completed", "todo", "goals", "objectives", "habits", "categories"]},
         "start": {"type": "string", "description": "First day, YYYY-MM-DD."},
         "end": {"type": "string", "description": "Last day, YYYY-MM-DD."},
         "category": {"type": "string", "description": "Only tasks in this category."},
@@ -577,7 +578,7 @@ TASK_WRITES = [
     task_tool("create_task", "Create a real task or recurring habit in this app when the user directly asks.", {
         **TASK_EDIT_FIELDS,
         "title": {"type": "string", "description": "The title the user supplied. Preserve its wording."},
-        "status": {"type": "string", "enum": ["action", "goal", "awaiting"]},
+        "status": {"type": "string", "enum": ["action", "goal", "objective", "awaiting"]},
         "depends_on": {"type": "array", "items": TASK_REFERENCE, "description": "Optional prerequisites."},
     }, ["title"]),
     task_tool("edit_task", "Edit only requested fields of an existing task. Use for renaming, removing checklist "
@@ -586,10 +587,10 @@ TASK_WRITES = [
         **TASK_EDIT_FIELDS,
         "strip_checklist_prefix": {"type": "boolean", "description": "Remove Markdown checkbox symbols from the existing title."},
     }, ["task"]),
-    task_tool("set_task_status", "Set an existing task to complete, awaiting, goal, or action. Setting a done "
+    task_tool("set_task_status", "Set an existing task to complete, awaiting, goal, objective, or action. Setting a done "
               "task to action marks it as not done.", {
         "task": TASK_REFERENCE,
-        "status": {"type": "string", "enum": ["complete", "awaiting", "goal", "action"]},
+        "status": {"type": "string", "enum": ["complete", "awaiting", "goal", "objective", "action"]},
     }, ["task", "status"]),
     task_tool("add_task_dependency", "Make the first task depend on the prerequisite.", {
         "task": TASK_REFERENCE, "prerequisite": TASK_REFERENCE,
@@ -738,21 +739,23 @@ def run_task_tool(name, arguments):
         fields = task_edits(arguments)
         title = clean_title(fields.pop("title", None))
         status = arguments.get("status", "action")
-        if status not in ("action", "goal", "awaiting"):
-            raise TaskActionError("A new task can be an action, goal, or awaiting task.")
+        if status not in ("action", "goal", "objective", "awaiting"):
+            raise TaskActionError("A new task can be an action, goal, objective, or awaiting task.")
         requested_dependencies = arguments.get("depends_on", [])
         if not isinstance(requested_dependencies, list) or len(requested_dependencies) > 20:
             raise TaskActionError("Give a list of up to 20 prerequisites.")
         prerequisites = {task.id: task for task in map(resolve_task, requested_dependencies)}
         task = new_task(title=clean_title(CHECKLIST_PREFIX.sub("", title, count=1)),
-                        unknown_dependencies=status == "goal", awaiting=status == "awaiting", **fields)
+                        unknown_dependencies=status == "goal", is_objective=status == "objective",
+                        awaiting=status == "awaiting", **fields)
         db.session.flush()
         apply_categories(task, arguments)
         for prerequisite in prerequisites.values():
             connect_tasks(task, prerequisite)
         return {
             "message": f'Created “{task.title}” (#{task.id})' + (
-                f" as a {task.recurrence_frequency} habit" if task.recurring else " as a Goal" if task.status == "Goal" else ""
+                f" as a {task.recurrence_frequency} habit" if task.recurring else f" as an {task.status}" if task.status == "Objective"
+                else " as a Goal" if task.status == "Goal" else ""
             ) + (
                 " with " + ", ".join(f'“{item.title}”' for item in prerequisites.values()) + " as prerequisites."
                 if prerequisites else "."
@@ -772,8 +775,8 @@ def run_task_tool(name, arguments):
         return {"message": message, "references": [task_reference(task)], "changed": changed}
     if name == "set_task_status":
         status = arguments.get("status")
-        if status not in ("complete", "awaiting", "goal", "action"):
-            raise TaskActionError("Choose complete, awaiting, goal, or action.")
+        if status not in ("complete", "awaiting", "goal", "objective", "action"):
+            raise TaskActionError("Choose complete, awaiting, goal, objective, or action.")
         if status == "complete":
             changed = not task.is_complete
             if changed and task.recurring:
@@ -794,10 +797,11 @@ def run_task_tool(name, arguments):
                         "changed": True}
             if task.is_complete:
                 raise TaskActionError("Mark the task as not done first, then change its status.")
-            target = {"action": "Free", "awaiting": "Awaiting", "goal": "Goal"}[status]
+            target = {"action": "Free", "awaiting": "Awaiting", "goal": "Goal", "objective": "Objective"}[status]
             changed = task.status != target
             if changed:
                 task.unknown_dependencies = status == "goal"
+                task.is_objective = status == "objective"
                 task.awaiting = status == "awaiting"
                 task.fixed_time = False
                 StatusCache.clear()

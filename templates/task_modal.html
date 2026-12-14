@@ -1,7 +1,6 @@
 {% from 'icons.html' import icon %}
 {% from 'task_categories.html' import category_picker %}
 {% from 'task_recurrence.html' import recurrence_settings %}
-{% from 'task_objective.html' import objective_picker %}
 {% from 'task_card_labels.html' import deadline_label %}
 
 {% macro relationship(kind, heading, entries, handler, total) %}
@@ -29,7 +28,7 @@
 
 <div id="edit" data-edit-task-id="{{ task.id }}">
     <header class="task-modal-header">
-        <h2 id="task-modal-title" tabindex="-1"><span class="task-modal-symbol">{{ icon('habits' if task.recurring else 'goal' if task.status == 'Goal' else 'kanban') }}</span>Edit task</h2>
+        <h2 id="task-modal-title" tabindex="-1"><span class="task-modal-symbol">{{ icon('habits' if task.recurring else 'goal' if task.status in ('Goal', 'Objective') else 'kanban') }}</span>Edit task</h2>
         <button type="button" class="btn btn-secondary task-modal-close" onclick="closeModal()" aria-label="Close">{{ icon('close', 15) }}</button>
     </header>
     <form method="POST" action="/update-task/{{ task.id }}" class="edit-form task-modal-form">
@@ -63,7 +62,7 @@
                 <section class="task-modal-relationships">
                     <header class="task-modal-section-heading">
                         <h3>Relationships</h3>
-                        {% if not task.recurring and (task.status == 'Goal' or task.get_downstream_goals()) %}
+                        {% if not task.recurring and (task.status in ('Goal', 'Objective') or task.get_downstream_goals()) %}
                         <button type="button" class="task-modal-link" onclick="viewTaskOnGraph({{ task.id }})">{{ icon('flowchart', 14) }}View on DAG</button>
                         {% endif %}
                     </header>
@@ -71,8 +70,6 @@
                     <div class="task-relationship-grid">
                         {{ relationship('dependencies', 'Dependencies', task.incomplete_dependencies, 'openEditDependenciesPopup(' ~ task.id ~ ')', task.upstream_count) }}
                         {{ relationship('dependents', 'Dependents', active_dependents, 'openDependentsPopup(' ~ task.id ~ ', ' ~ (task.title | tojson) ~ ')', task.downstream_count) }}
-                        <input type="hidden" name="objective_present" value="1">
-                        {{ objective_picker(objectives, task.objectives, not task.unknown_dependencies) }}
                     </div>
                 </section>
             </div>
@@ -117,8 +114,8 @@
                             <input type="checkbox" name="fixed_time" id="edit-fixed-time-checkbox" {% if task.fixed_time %}checked{% endif %}>Event
                         </label>
                         <label><input type="checkbox" name="awaiting" {% if task.awaiting %}checked{% endif %}>Awaiting</label>
-                        <label><input type="checkbox" name="unknown_dependencies" {% if task.unknown_dependencies %}checked{% endif %}
-                                      onchange="syncObjectivePicker(this.form)">Goal</label>
+                        <label><input type="checkbox" name="unknown_dependencies" {% if task.unknown_dependencies and not task.is_objective %}checked{% endif %}>Goal</label>
+                        <label><input type="checkbox" name="is_objective" {% if task.is_objective %}checked{% endif %}>Objective</label>
                         {{ recurrence_settings(task, compact=true) }}
                     </div>
                 </section>

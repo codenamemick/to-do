@@ -1,5 +1,7 @@
 {% from 'task_card_labels.html' import task_labels, task_status_icons %}
-<div class="dag-card-content">
+{% from 'icons.html' import icon %}
+<div class="dag-card-content{% if task.base_status == 'Objective' %} dag-objective{% endif %}">
+  {% if task.base_status == 'Objective' %}<div class="dag-objective-kicker">{{ icon('goal', 12) }}Objective</div>{% endif %}
   <div class="kanban-card-header">
     {{ task_status_icons(task) }}
     <span class="task-title">{{ task.title }}</span>

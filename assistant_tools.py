@@ -99,6 +99,11 @@ def register_assistant_tools(ordered_kanban_actions, add_habit_entry, habit_entr
                       "open_prerequisites": len(task.incomplete_dependencies)} for task in goals]
             return listed(items, len(items))
 
+        if kind == "objectives":
+            objectives = sorted((task for task in tasks if task.status == "Objective"), key=lambda task: task.title.casefold())
+            items = [{**task_brief(task), "goals": [goal.title for goal in task.objective_goals]} for task in objectives]
+            return listed(items, len(items))
+
         if kind == "habits":
             start, end = day_range(arguments, 6, 0)
             habits = [task for task in tasks if task.recurring and not task.is_complete]
