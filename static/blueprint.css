@@ -532,6 +532,10 @@ select.task-filter[hidden] {
 }
 
 /* Goals and objectives in the all-day row, styled like the timed tasks. */
+/* "N goals due": one button a day in the all-day row, in the goal colours. */
+#calendar .calendar-goals-due { border-color: var(--dag-goal-stroke); background: var(--dag-goal-surface); color: #2f5ba8; }
+#calendar .calendar-goals-due:hover { background: #d6e4fd; }
+
 /* FullCalendar shrinks timed events to 0.85 of the 12px grid text (10.2px); the all-day row doesn't, so match it. */
 #calendar .calendar-milestone { margin-bottom: 1px; font-size: 10.2px; line-height: 12.75px; cursor: pointer; }
 #calendar .calendar-milestone .fc-event-main { padding: 0 4px; }

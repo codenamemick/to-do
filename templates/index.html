@@ -1878,7 +1878,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='dag-kickers') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='goals-due') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
@@ -2501,6 +2501,13 @@
       eventTimeFormat: shortTime,
       slotLabelFormat: shortTime,
       eventClick: function(info) {
+        // "N goals due": open the Goals page filtered to that day.
+        const goalsDue = info.event.extendedProps.goalsDue;
+        if (goalsDue) {
+          taskFilters.setGoalDue('date:' + goalsDue);
+          showView('goals');
+          return;
+        }
         // Open task modal when clicking a calendar event
         openTask(parseInt(info.event.id));
       },
@@ -2711,9 +2718,25 @@
     const goalDueFilter = document.getElementById('goal-due-filter');
     const goalDueKey = 'pmtool_goal_due';
     const goalDueModes = [...goalDueFilter.options].map(option => option.value);
-    goalDueFilter.value = goalDueModes.includes(localStorage.getItem(goalDueKey)) ? localStorage.getItem(goalDueKey) : '';
+
+    // A single day ("date:YYYY-MM-DD", from the calendar's "N goals due" button) gets its own option.
+    function setGoalDue(value) {
+      const day = /^date:(\d{4}-\d{2}-\d{2})$/.exec(value || '')?.[1];
+      goalDueFilter.querySelector('option[data-day]')?.remove();
+      if (day) {
+        const label = new Date(day + 'T00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
+        const option = new Option('Due ' + label, value);
+        option.dataset.day = day;
+        goalDueFilter.add(option, 1);
+      } else if (!goalDueModes.includes(value)) {
+        value = '';
+      }
+      goalDueFilter.value = value;
+      localStorage.setItem(goalDueKey, value);
+    }
+    setGoalDue(localStorage.getItem(goalDueKey));
     goalDueFilter.addEventListener('change', () => {
-      localStorage.setItem(goalDueKey, goalDueFilter.value);
+      setGoalDue(goalDueFilter.value);
       refreshKanban();
     });
 
@@ -2985,6 +3008,7 @@
         return params.size ? '?' + params.toString() : '';
       },
       setCompletion,
+      setGoalDue,
       setGoals(ids) {
         selectedGoals.clear();
         ids.forEach(id => selectedGoals.add(String(id)));

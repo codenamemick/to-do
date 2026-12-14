@@ -31,6 +31,7 @@ from uuid import UUID, uuid4
 import calendar as cal
 import json
 import re
+from collections import defaultdict
 
 
 app = Flask(__name__)
@@ -259,15 +260,23 @@ def home():
 def calendar_events_data():
     tasks = Task.query.filter_by(deleted=False).all()
     calendar_events = []
+    goals_due = defaultdict(int)
     today = datetime.now()
     start_range = today - timedelta(days=30)  # Show past month
     end_range = today + timedelta(days=365)   # Show next year
 
     for task in tasks:
-        # Goals and objectives sit in the all-day row on their due date (or scheduled day, if they have no due
-        # date), so upcoming ones are easy to spot. They open on click but aren't dragged: that would move the
-        # due date.
-        if not task.recurring and task.base_status in ("Goal", "Objective"):
+        # Open goals are counted per due date: one "N goals due" button a day, which opens the Goals page
+        # filtered to that date. Done, failed and undated goals aren't counted.
+        # A goal with a scheduled time also shows at that time, below, like any other task.
+        if not task.recurring and task.base_status == "Goal":
+            if task.deadline is not None and task.status == "Goal":
+                goals_due[task.deadline.date()] += 1
+            if task.scheduled_datetime is None:
+                continue
+        # Objectives sit in the all-day row on their due date (or scheduled day, if they have no due date).
+        # They open on click but aren't dragged: that would move the due date.
+        if not task.recurring and task.base_status == "Objective":
             day = task.deadline or task.scheduled_datetime
             if day is not None:
                 calendar_events.append({
@@ -313,6 +322,17 @@ def calendar_events_data():
                 'classNames': class_names,
                 'display': 'block',
             })
+
+    for day, count in goals_due.items():
+        calendar_events.append({
+            'id': f'goals-due-{day.isoformat()}',
+            'title': f'{count} goal{"" if count == 1 else "s"} due',
+            'start': day.isoformat(),
+            'allDay': True,
+            'editable': False,
+            'classNames': ['calendar-task', 'calendar-milestone', 'calendar-goals-due'],
+            'extendedProps': {'goalsDue': day.isoformat()},
+        })
 
     return jsonify(calendar_events)
 
@@ -865,6 +885,8 @@ def due_in_range(task, due, now):
     """Goals page due filter: overdue, week, month, quarter (next 3 months), year, or none (no due date)."""
     if due == "none":
         return task.deadline is None
+    if due.startswith("date:"):  # One day, e.g. from the calendar's "N goals due" button.
+        return task.deadline is not None and task.deadline.date().isoformat() == due[5:]
     if task.deadline is None:
         return False
     today = now.date()
@@ -901,7 +923,8 @@ def objective_context(columns, page, objective_ids, include_no_objective, due=No
                            or (include_no_objective and not task.objectives)]
         rows = [row for row in rows if row["id"] in selected]
     # Due windows include anything already overdue, so nothing slips out of view.
-    if due in {"overdue", "week", "month", "quarter", "year", "none"}:
+    if due in {"overdue", "week", "month", "quarter", "year", "none"} or (
+            due and re.fullmatch(r"date:\d{4}-\d{2}-\d{2}", due)):
         now = datetime.now()
         columns["Goal"] = [task for task in columns["Goal"] if due_in_range(task, due, now)]
         # Objectives follow: only those with a goal that's still shown.
