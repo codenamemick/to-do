@@ -41,10 +41,17 @@
     <ul>
       {% for objective in objectives %}
       <li class="objective-card" data-objective-id="{{ objective.id }}" onclick="openTask({{ objective.id }})">
-        <div class="kanban-card-header"><span class="task-title">{{ objective.title }}</span></div>
+        <div class="kanban-card-header">
+          <span class="task-title">{{ objective.title }}</span>
+          {# Like any task, it can't be marked done while its goals are open: the server refuses and lists them. #}
+          <button class="complete-btn" onclick="event.stopPropagation(); quickComplete({{ objective.id }})" title="Mark done"></button>
+        </div>
         <div class="kanban-card-labels">
           <span class="task-label">{{ objective.goals | length }} {{ 'goal' if objective.goals | length == 1 else 'goals' }}</span>
           {% if objective.deadline %}<span class="task-label label-deadline">{{ objective.deadline_label }}</span>{% endif %}
+        </div>
+        <div class="kanban-card-footer">
+          <button class="delete-btn" onclick="event.stopPropagation(); quickDelete({{ objective.id }})" title="Delete">🗑</button>
         </div>
       </li>
       {% else %}

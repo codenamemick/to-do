@@ -526,7 +526,10 @@ def generate_ai_reply(messages, think, data):
         tasks = query_incomplete_tasks()
         actions = ordered_kanban_actions(tasks, now + timedelta(hours=24))
         goals = sorted((task for task in tasks if task.status == "Goal"), key=dependency_priority)
-        overview, overview_sources = coach_snapshot(now, actions, goals, generate_recurring_events)
+        overview, overview_sources = coach_snapshot(now, actions, goals, generate_recurring_events, compact=True)
+        # The time goes last (below), so the prompt before it stays the same from one message to the next and
+        # Ollama can reuse its work on it.
+        local_time = overview.pop("local_time")
         sources = {**overview_sources, **sources}
         instructions.append(
             "Live overview of the user's app: ready actions in Kanban order, urgent actions, goals and habits "
@@ -603,6 +606,8 @@ def generate_ai_reply(messages, think, data):
             "Do not ask them to finish the whole target in that step or discuss other items. "
             "Treat partial progress as progress and leave the outcome unlogged until confirmed."
         )
+    if full_access and not coaching:
+        instructions.append(f"Local time: {local_time}.")
     chat_messages.insert(0, {"role": "system", "content": "\n\n".join(instructions)})
 
     payload = {

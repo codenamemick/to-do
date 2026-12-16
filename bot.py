@@ -153,6 +153,31 @@ def words(text):
     return re.findall(r"[a-z0-9]+", str(text).casefold().replace("’", "'").replace("'", ""))
 
 
+# Words that report doing or not doing something, or when. With a habit's name, they decide whether a message
+# might be a habit report and is worth the habit-log check. It errs towards checking: a skipped report isn't logged.
+OUTCOME_WORDS = {"did", "done", "didnt", "dont", "do", "completed", "finished", "managed", "kept", "missed",
+                 "skipped", "failed", "forgot", "broke", "had", "went", "made", "got", "was", "were", "been",
+                 "logged", "log", "yes", "no", "nope", "yep", "yesterday", "last", "today", "tonight", "morning",
+                 "night", "earlier", "already"}
+REPORT_MARKS = re.compile(r"[\u2705\u2714\u274c\u2716\u2611]")  # Ticks and crosses.
+TITLE_STOP_WORDS = {"the", "and", "for", "with", "every", "each", "day", "daily", "week", "weekly", "before",
+                    "after", "per", "not", "out", "get", "have", "your", "my"}
+
+
+def might_report_habit(text, habits):
+    """False only for messages that can't be habit reports: no reporting word, no past tense, no tick or cross
+    and no habit named. The habit-log check is a separate Qwen call, so skipping it speeds up other replies."""
+    said = set(words(text))
+    if said & OUTCOME_WORDS or REPORT_MARKS.search(text) or any(len(word) >= 4 and word.endswith("ed") for word in said):
+        return True
+    stems = {word[:3] for word in said if len(word) >= 3}
+    return any(
+        word[:3] in stems
+        for habit in habits for word in words(habit["title"])
+        if len(word) >= 3 and word not in TITLE_STOP_WORDS and not word.isdigit()
+    )
+
+
 def reported_in(entry, text):
     """True when an entry is a report of something done or missed, quoted from the user's latest message."""
     if entry.get("outcome") not in ("completed", "missed"):
@@ -284,7 +309,7 @@ def make_bot_blueprint(add_habit_entry, generate_ai_reply, generate_recurrences)
         now = datetime.now()
         habits = active_habits(now, generate_recurrences)
         try:
-            if habits:
+            if habits and might_report_habit(text, habits):
                 prompt = INSTRUCTIONS.format(
                     now=now.isoformat(timespec="minutes"), yesterday=(now.date() - timedelta(days=1)).isoformat(),
                     habits=json.dumps(habits, ensure_ascii=False),
