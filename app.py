@@ -187,9 +187,17 @@ def ordered_kanban_actions(tasks, urgent_cutoff):
     return ordered
 
 
+GOAL_STATUS_FILTERS = {
+    "todo": lambda task: task.status == "Goal",
+    "done": lambda task: task.status == "Complete" and not task.failed,
+    "failed": lambda task: task.status == "Complete" and task.failed,
+    "all": lambda task: True,
+}
+
+
 def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(), include_uncategorized=False,
                          outcome_date=None, page="todo", objective_ids=(), include_no_objective=False,
-                         scheduled=None, due=None):
+                         scheduled=None, due=None, goal_status="todo"):
     """Build the context dict needed to render kanban columns."""
     kanban_now = datetime.now()
     urgent_cutoff = kanban_now + timedelta(hours=24)
@@ -232,6 +240,12 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
             else:
                 completed_actions.append((completed_at, task, None))
     completed_actions.sort(key=lambda item: item[0], reverse=True)
+    # Goals page status filter: open goals (to do), done, failed, or all of them.
+    if goal_status not in GOAL_STATUS_FILTERS:
+        goal_status = "todo"
+    if page == "goals":
+        columns["Goal"] = [task for task in visible_tasks.values() if not task.recurring and task.base_status == "Goal"
+                           and GOAL_STATUS_FILTERS[goal_status](task)]
     # To do page: only scheduled tasks ("yes"), or only unscheduled ones ("no").
     if page == "todo" and scheduled in ("yes", "no"):
         def keep(task):
@@ -245,7 +259,7 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
     return dict(tasks=tasks, kanban_columns=columns, completed_actions=completed_actions, goal_options=goal_filter_options(tasks),
                 category_options=category_options, completion=completion,
                 kanban_now=kanban_now, urgent_cutoff=urgent_cutoff, board_page="goals" if page == "goals" else "todo",
-                **objective_context(columns, page, objective_ids, include_no_objective, due))
+                **objective_context(columns, page, objective_ids, include_no_objective, due, goal_status))
 
 
 # Home
@@ -777,6 +791,7 @@ def kanban_partial():
         include_no_objective="none" in request.args.getlist("objective_id"),
         scheduled=request.args.get("scheduled"),
         due=request.args.get("due"),
+        goal_status=request.args.get("goal_status", "todo"),
     )
     return render_template("kanban_partial.html", **ctx)
 
@@ -908,7 +923,7 @@ def due_in_range(task, due, now):
     return True
 
 
-def objective_context(columns, page, objective_ids, include_no_objective, due=None):
+def objective_context(columns, page, objective_ids, include_no_objective, due=None, goal_status="todo"):
     """The Goals page's objectives, with the objective filter applied to both columns."""
     if page != "goals":
         return {"objectives": [], "objective_options": []}
@@ -928,10 +943,12 @@ def objective_context(columns, page, objective_ids, include_no_objective, due=No
                            or (include_no_objective and not task.objectives)]
         rows = [row for row in rows if row["id"] in selected]
     # Due windows include anything already overdue, so nothing slips out of view.
-    if due in {"overdue", "week", "month", "quarter", "year", "none"} or (
-            due and re.fullmatch(r"date:\d{4}-\d{2}-\d{2}", due)):
+    due_filtered = due in {"overdue", "week", "month", "quarter", "year", "none"} or (
+        due and re.fullmatch(r"date:\d{4}-\d{2}-\d{2}", due))
+    if due_filtered:
         now = datetime.now()
         columns["Goal"] = [task for task in columns["Goal"] if due_in_range(task, due, now)]
+    if due_filtered or goal_status in ("done", "failed"):
         # Objectives follow: only those with a goal that's still shown.
         shown = {objective.id for task in columns["Goal"] for objective in task.objectives}
         rows = [row for row in rows if row["id"] in shown]

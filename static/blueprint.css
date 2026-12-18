@@ -267,6 +267,12 @@ select.task-filter[hidden] {
   border-color: var(--dag-free-stroke);
 }
 
+/* Done and failed cards, in the calendar's done green and the DAG's failed red. */
+.kanban-column li.card-done { background: #e8f5e9; border-color: #a5d6a7; }
+.kanban-column li.card-done:hover { border-color: #2e7d32; }
+.kanban-column li.card-failed { background: var(--dag-failed-surface); border-color: #e6a19b; }
+.kanban-column li.card-failed:hover { border-color: var(--dag-failed-stroke); }
+
 .kanban-column li .task-title {
   color: var(--blueprint-text);
   font-weight: 650;

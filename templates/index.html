@@ -1878,7 +1878,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='goals-due') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='card-outcomes') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
@@ -2058,6 +2058,12 @@
       <select id="dag-completion-filter" class="task-filter" aria-label="Status on the DAG" hidden>
         <option value="todo">To do</option>
         <option value="done">Done</option>
+        <option value="all">All</option>
+      </select>
+      <select id="goal-status-filter" class="task-filter" aria-label="Goal status" hidden>
+        <option value="todo">To do</option>
+        <option value="done">Done</option>
+        <option value="failed">Failed</option>
         <option value="all">All</option>
       </select>
       <select id="goal-due-filter" class="task-filter" aria-label="Goal due date" hidden>
@@ -2510,6 +2516,7 @@
         const goalsDue = info.event.extendedProps.goalsDue;
         if (goalsDue) {
           taskFilters.setGoalDue('date:' + goalsDue);
+          taskFilters.setGoalStatus('todo');  // The button counts open goals.
           showView('goals');
           return;
         }
@@ -2745,6 +2752,20 @@
       refreshKanban();
     });
 
+    // Goals page: open goals (to do), done, failed or all.
+    const goalStatusFilter = document.getElementById('goal-status-filter');
+    const goalStatusKey = 'pmtool_goal_status';
+    function setGoalStatus(value) {
+      goalStatusFilter.value = value;
+      if (!goalStatusFilter.value) goalStatusFilter.value = 'todo';
+      localStorage.setItem(goalStatusKey, goalStatusFilter.value);
+    }
+    setGoalStatus(localStorage.getItem(goalStatusKey) || 'todo');
+    goalStatusFilter.addEventListener('change', () => {
+      setGoalStatus(goalStatusFilter.value);
+      refreshKanban();
+    });
+
     // The DAG has its own status filter, kept apart from the To do page's.
     const dagCompletion = document.getElementById('dag-completion-filter');
     const dagCompletionKey = 'pmtool_dag_completion';
@@ -2975,12 +2996,13 @@
         // On the DAG the filter sits in the same row as the Edges and Fit to page controls.
         if (view === 'flowchart') flowchartToolbar.prepend(bar);
         else barHome.after(bar);
-        // The Goals page has only the Objectives filter.
+        // The Goals page has its own filters: objectives, status and due date.
         categories.hidden = view !== 'todo';
         completion.hidden = view !== 'todo';
         dateMenu.hidden = view !== 'todo';
         scheduledFilter.hidden = view !== 'todo';
         goalDueFilter.hidden = view !== 'goals';
+        goalStatusFilter.hidden = view !== 'goals';
         types.hidden = view !== 'flowchart';
         dagCompletion.hidden = view !== 'flowchart';
         // The Goals page filters by objective instead of by related tasks.
@@ -3009,11 +3031,13 @@
           }
           if (currentView === 'todo' && scheduledFilter.value) params.set('scheduled', scheduledFilter.value);
           if (currentView === 'goals' && goalDueFilter.value) params.set('due', goalDueFilter.value);
+          if (currentView === 'goals' && goalStatusFilter.value !== 'todo') params.set('goal_status', goalStatusFilter.value);
         }
         return params.size ? '?' + params.toString() : '';
       },
       setCompletion,
       setGoalDue,
+      setGoalStatus,
       setGoals(ids) {
         selectedGoals.clear();
         ids.forEach(id => selectedGoals.add(String(id)));

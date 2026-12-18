@@ -7,7 +7,8 @@
 {% set type_icons = {'Free': 'kanban', 'Habits': 'habits', 'Goal': 'goal'} %}
 
 {% macro task_card(task, completion) %}
-  <li data-task-id="{{ task.id }}"{% if task.scheduled_datetime %} data-scheduled-time="{{ task.scheduled_datetime.strftime('%H:%M') }}"{% endif %} data-duration-minutes="{{ ((task.estimated_duration or 0.25) * 60) | round | int }}" onclick="openTask({{ task.id }})">
+  {# Done cards are pale green, failed ones pale red (blueprint.css). #}
+  <li data-task-id="{{ task.id }}"{% if task.status == 'Complete' %} class="{{ 'card-failed' if task.failed else 'card-done' }}"{% endif %}{% if task.scheduled_datetime %} data-scheduled-time="{{ task.scheduled_datetime.strftime('%H:%M') }}"{% endif %} data-duration-minutes="{{ ((task.estimated_duration or 0.25) * 60) | round | int }}" onclick="openTask({{ task.id }})">
     <div class="kanban-card-header">
       {{ task_status_icons(task, completion) }}
       <span class="task-title">{{ task.title }}</span>
