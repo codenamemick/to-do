@@ -327,6 +327,20 @@
       font-size: 12px;
     }
 
+    /* Goals page due filter: From and To dates on rows of their own. */
+    .goal-due-panel label {
+      display: grid;
+      grid-template-columns: 38px 1fr;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #4b5d73;
+    }
+    .goal-due-panel label.goal-due-none {
+      display: flex;
+      gap: 6px;
+    }
+    .goal-due-panel input[type="date"]:disabled { opacity: .5; }
     #goal-filter .task-filter-panel {
       width: min(340px, 80vw);
     }
@@ -2066,15 +2080,15 @@
         <option value="failed">Failed</option>
         <option value="all">All</option>
       </select>
-      <select id="goal-due-filter" class="task-filter" aria-label="Goal due date" hidden>
-        <option value="">Due · All</option>
-        <option value="overdue">Overdue</option>
-        <option value="week">Due this week</option>
-        <option value="month">Due this month</option>
-        <option value="quarter">Due in the next 3 months</option>
-        <option value="year">Due this year</option>
-        <option value="none">No due date</option>
-      </select>
+      <details id="goal-due-filter" class="task-filter" hidden>
+        <summary id="goal-due-label">Due · All</summary>
+        <div class="task-filter-panel goal-due-panel" role="group" aria-label="Filter goals by due date">
+          <label>From <input id="goal-due-from" type="date"></label>
+          <label>To <input id="goal-due-to" type="date"></label>
+          <label class="goal-due-none"><input id="goal-due-none" type="checkbox"> Only goals with no due date</label>
+          <button id="goal-due-reset" class="btn btn-secondary" type="button">Clear due filter</button>
+        </div>
+      </details>
       <select id="scheduled-filter" class="task-filter" aria-label="Scheduled">
         <option value="">Scheduled · All</option>
         <option value="yes">Scheduled</option>
@@ -2727,29 +2741,64 @@
     });
 
     // Goals page: filter goals by due date.
+    // Goals page: filter goals by due date, between two days (either can be blank), or only undated goals.
+    // The value sent is "range:FROM:TO" or "none"; the calendar's "N goals due" button gives "date:DAY".
     const goalDueFilter = document.getElementById('goal-due-filter');
+    const goalDueLabel = document.getElementById('goal-due-label');
+    const goalDueFrom = document.getElementById('goal-due-from');
+    const goalDueTo = document.getElementById('goal-due-to');
+    const goalDueNone = document.getElementById('goal-due-none');
     const goalDueKey = 'pmtool_goal_due';
-    const goalDueModes = [...goalDueFilter.options].map(option => option.value);
+    let goalDueValue = '';
 
-    // A single day ("date:YYYY-MM-DD", from the calendar's "N goals due" button) gets its own option.
-    function setGoalDue(value) {
-      const day = /^date:(\d{4}-\d{2}-\d{2})$/.exec(value || '')?.[1];
-      goalDueFilter.querySelector('option[data-day]')?.remove();
-      if (day) {
-        const label = new Date(day + 'T00:00').toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
-        const option = new Option('Due ' + label, value);
-        option.dataset.day = day;
-        goalDueFilter.add(option, 1);
-      } else if (!goalDueModes.includes(value)) {
-        value = '';
-      }
-      goalDueFilter.value = value;
-      localStorage.setItem(goalDueKey, value);
+    function dueDayLabel(day) {
+      // "Sun 20 Dec", with the year only when it isn't this year: "Fri 1 Jan 2027".
+      const date = new Date(day + 'T00:00');
+      const part = options => date.toLocaleDateString('en-GB', options);
+      const year = date.getFullYear() !== new Date().getFullYear() ? ' ' + date.getFullYear() : '';
+      return `${part({weekday: 'short'})} ${date.getDate()} ${part({month: 'short'})}${year}`;
     }
-    setGoalDue(localStorage.getItem(goalDueKey));
-    goalDueFilter.addEventListener('change', () => {
-      setGoalDue(goalDueFilter.value);
+
+    function setGoalDue(value) {
+      value = value || '';
+      const single = /^date:(\d{4}-\d{2}-\d{2})$/.exec(value);
+      if (single) value = `range:${single[1]}:${single[1]}`;
+      const range = /^range:(\d{4}-\d{2}-\d{2})?:(\d{4}-\d{2}-\d{2})?$/.exec(value);
+      let [from, to] = range ? [range[1] || '', range[2] || ''] : ['', ''];
+      if (from && to && from > to) [from, to] = [to, from];
+      const none = value === 'none';
+      goalDueValue = none ? 'none' : (from || to) ? `range:${from}:${to}` : '';
+      goalDueNone.checked = none;
+      if (!none) {  // "No due date" keeps the dates picked, for when it's unticked.
+        goalDueFrom.value = from;
+        goalDueTo.value = to;
+      }
+      goalDueFrom.disabled = goalDueTo.disabled = none;
+      goalDueTo.min = goalDueFrom.value;
+      goalDueFrom.max = goalDueTo.value;
+      goalDueLabel.textContent = none ? 'No due date'
+        : from && to && from === to ? 'Due ' + dueDayLabel(from)
+        : from && to ? `Due ${dueDayLabel(from)} – ${dueDayLabel(to)}`
+        : from ? 'Due from ' + dueDayLabel(from)
+        : to ? 'Due by ' + dueDayLabel(to)
+        : 'Due · All';
+      localStorage.setItem(goalDueKey, goalDueValue);
+    }
+    setGoalDue(localStorage.getItem(goalDueKey));  // Old presets such as "week" clear to All.
+
+    function changeGoalDue(value) {
+      setGoalDue(value);
       refreshKanban();
+    }
+    [goalDueFrom, goalDueTo].forEach(input => input.addEventListener('change', () => {
+      changeGoalDue(`range:${goalDueFrom.value}:${goalDueTo.value}`);
+    }));
+    goalDueNone.addEventListener('change', () => {
+      changeGoalDue(goalDueNone.checked ? 'none' : `range:${goalDueFrom.value}:${goalDueTo.value}`);
+    });
+    document.getElementById('goal-due-reset').addEventListener('click', () => {
+      goalDueFilter.open = false;
+      changeGoalDue('');
     });
 
     // Goals page: open goals (to do), done, failed or all.
@@ -3002,6 +3051,7 @@
         dateMenu.hidden = view !== 'todo';
         scheduledFilter.hidden = view !== 'todo';
         goalDueFilter.hidden = view !== 'goals';
+        goalDueFilter.open = false;
         goalStatusFilter.hidden = view !== 'goals';
         types.hidden = view !== 'flowchart';
         dagCompletion.hidden = view !== 'flowchart';
@@ -3030,7 +3080,7 @@
             [...selectedCategories].sort().forEach(id => params.append('category_id', id));
           }
           if (currentView === 'todo' && scheduledFilter.value) params.set('scheduled', scheduledFilter.value);
-          if (currentView === 'goals' && goalDueFilter.value) params.set('due', goalDueFilter.value);
+          if (currentView === 'goals' && goalDueValue) params.set('due', goalDueValue);
           if (currentView === 'goals' && goalStatusFilter.value !== 'todo') params.set('goal_status', goalStatusFilter.value);
         }
         return params.size ? '?' + params.toString() : '';
@@ -4402,6 +4452,17 @@
     closeModal();
     if (isBoardView(currentView)) await refreshKanban({preserveScroll: true});
     else if (currentView === 'flowchart') await refreshFlowchart();
+  }
+
+  // Copy a task (as last saved: unsaved edits aren't included) and open the copy.
+  async function duplicateTask(taskId) {
+    const response = await fetch(`/task/${taskId}/duplicate`, {method: 'POST'}).catch(() => null);
+    const data = await response?.json().catch(() => ({}));
+    if (!response?.ok || !data?.task_id) return alert(data?.error || 'Couldn’t duplicate the task.');
+    closeModal();
+    if (isBoardView(currentView)) await refreshKanban({preserveScroll: true});
+    else if (currentView === 'flowchart') await refreshFlowchart();
+    openTask(data.task_id);
   }
 
   async function markNotDone(taskId) {

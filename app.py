@@ -901,26 +901,20 @@ def parse_task_fields(form):
     }
 
 
-def due_in_range(task, due, now):
-    """Goals page due filter: overdue, week, month, quarter (next 3 months), year, or none (no due date)."""
+DUE_RANGE = re.compile(r"range:(\d{4}-\d{2}-\d{2})?:(\d{4}-\d{2}-\d{2})?")
+
+
+def due_in_range(task, due):
+    """Goals page due filter: "none" (no due date), or "range:FROM:TO", due on or between two days.
+    Either end can be left blank, for "from" or "until" a day."""
     if due == "none":
         return task.deadline is None
-    if due.startswith("date:"):  # One day, e.g. from the calendar's "N goals due" button.
-        return task.deadline is not None and task.deadline.date().isoformat() == due[5:]
-    if task.deadline is None:
+    match = DUE_RANGE.fullmatch(due)
+    if not match or task.deadline is None:
         return False
-    today = now.date()
-    if due == "overdue":
-        return task.deadline < now
-    if due == "week":  # through Sunday; the calendar's weeks start on Monday
-        return task.deadline.date() <= today + timedelta(days=6 - today.weekday())
-    if due == "month":
-        return (task.deadline.year, task.deadline.month) <= (today.year, today.month)
-    if due == "quarter":
-        return task.deadline.date() <= today + timedelta(days=91)
-    if due == "year":
-        return task.deadline.year <= today.year
-    return True
+    day = task.deadline.date().isoformat()
+    start, end = match.groups()
+    return (start is None or day >= start) and (end is None or day <= end)
 
 
 def objective_context(columns, page, objective_ids, include_no_objective, due=None, goal_status="todo"):
@@ -942,12 +936,9 @@ def objective_context(columns, page, objective_ids, include_no_objective, due=No
                            if selected & {objective.id for objective in task.objectives}
                            or (include_no_objective and not task.objectives)]
         rows = [row for row in rows if row["id"] in selected]
-    # Due windows include anything already overdue, so nothing slips out of view.
-    due_filtered = due in {"overdue", "week", "month", "quarter", "year", "none"} or (
-        due and re.fullmatch(r"date:\d{4}-\d{2}-\d{2}", due))
+    due_filtered = due == "none" or bool(due and DUE_RANGE.fullmatch(due) and due != "range::")
     if due_filtered:
-        now = datetime.now()
-        columns["Goal"] = [task for task in columns["Goal"] if due_in_range(task, due, now)]
+        columns["Goal"] = [task for task in columns["Goal"] if due_in_range(task, due)]
     if due_filtered or goal_status in ("done", "failed"):
         # Objectives follow: only those with a goal that's still shown.
         shown = {objective.id for task in columns["Goal"] for objective in task.objectives}
@@ -1127,41 +1118,26 @@ def create_task():
 # Duplicate task
 @app.route("/task/<int:task_id>/duplicate", methods=["POST"])
 def duplicate_task(task_id):
-    """Duplicate a task via AJAX, copying its properties and dependencies."""
-    task = Task.query.get_or_404(task_id)
-    new_task = Task(
-        title=task.title + " (copy)",
-        description=task.description,
-        estimated_duration=task.estimated_duration,
-        unknown_dependencies=task.unknown_dependencies,
-        awaiting=task.awaiting,
-        scheduled_datetime=task.scheduled_datetime,
-        fixed_time=task.fixed_time,
-        recurring=task.recurring,
-        recurrence_frequency=task.recurrence_frequency,
-        recurrence_interval=task.recurrence_interval,
-        recurrence_days=task.recurrence_days,
-        recurrence_month_type=task.recurrence_month_type,
-        recurrence_end_type=task.recurrence_end_type,
-        recurrence_end_count=task.recurrence_end_count,
-        recurrence_end_date=task.recurrence_end_date,
-        deadline=task.deadline,
-        created_datetime=datetime.now(),
-        categories=list(task.categories),
-    )
-    db.session.add(new_task)
-    db.session.flush()  # Get the new ID
-
-    # Copy dependencies (tasks this task depends on)
-    for dep in task.dependencies:
-        db.session.add(TaskDependency(task_id=new_task.id, depends_on_id=dep.depends_on_id))
-
-    # Copy dependents (tasks that depend on this task)
-    for dep in TaskDependency.query.filter_by(depends_on_id=task_id).all():
-        db.session.add(TaskDependency(task_id=dep.task_id, depends_on_id=new_task.id))
-
+    """A copy of a task, titled "<title> (copy)": same fields, categories, prerequisites and dependents,
+    but no done or failed record and no habit log, so it starts open. Used by the task modal's Duplicate
+    button and the DAG's copy and paste."""
+    begin_task_write()
+    task = Task.query.filter_by(id=task_id, deleted=False).first_or_404()
+    skip = {"id", "title", "created_datetime", "deleted"}
+    fields = {column.name: getattr(task, column.name) for column in Task.__table__.columns if column.name not in skip}
+    copy = Task(**fields, title=(task.title + " (copy)")[:200], created_datetime=datetime.now(), deleted=False)
+    copy.categories = list(task.categories)
+    db.session.add(copy)
+    db.session.flush()
+    for edge in task.dependencies:
+        if not edge.depends_on_task.deleted:
+            db.session.add(TaskDependency(task_id=copy.id, depends_on_id=edge.depends_on_id))
+    for edge in task.dependents:
+        if not edge.task.deleted:
+            db.session.add(TaskDependency(task_id=edge.task_id, depends_on_id=copy.id))
     db.session.commit()
-    return jsonify({"success": True, "task_id": new_task.id, "task_title": new_task.title})
+    StatusCache.clear()
+    return jsonify(success=True, task_id=copy.id, task_title=copy.title)
 
 
 # Quick delete task

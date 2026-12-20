@@ -125,6 +125,8 @@
         <footer class="task-modal-footer">
             <button type="button" class="task-modal-delete" onclick="quickDelete({{ task.id }})">{{ icon('trash', 15) }}Delete task</button>
             <div class="task-modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="duplicateTask({{ task.id }})"
+                        title="Make a copy of this task, as last saved, and open it">{{ icon('copy', 14) }}Duplicate</button>
                 <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
                 {% if task.failed %}
                 <button type="button" class="btn btn-secondary" onclick="markNotDone({{ task.id }})">Mark not failed</button>
