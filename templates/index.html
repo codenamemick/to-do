@@ -1892,7 +1892,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='filters-clear-2') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='goal-timeline-2') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
@@ -2057,6 +2057,10 @@
     {% include 'habits_view.html' %}
 
     <div id="task-filter-bar" class="task-filter-bar" hidden>
+      <div id="goal-view-toggle" class="goal-view-toggle" role="group" aria-label="Goals view" hidden>
+        <button type="button" data-goal-view="kanban" aria-pressed="true">{{ icon('kanban', 14) }}Kanban</button>
+        <button type="button" data-goal-view="timeline" aria-pressed="false">{{ icon('timeline', 14) }}Timeline</button>
+      </div>
       <details id="category-filter" class="task-filter">
         <summary id="category-filter-label">Categories · All</summary>
         <div class="task-filter-panel" role="group" aria-label="Filter by categories">
@@ -3039,6 +3043,7 @@
       syncObjectives(JSON.parse(board.querySelector('.kanban-objective-options')?.textContent || '[]'));
       document.getElementById('kanban-empty').hidden = Boolean(board.querySelector('[data-task-id], [data-habit-completion-id]'));
       updateClearButton();  // A selection the board no longer offers has just been dropped.
+      placeTimeline();
     }
 
     // The Clear button: every filter on the page in view back to its default, then one refresh.
@@ -3083,6 +3088,40 @@
       if (currentView === 'flowchart') refreshFlowchart({fitOnOpen: true});
       else if (isBoardView(currentView)) refreshKanban();
     }
+    // Goals page: Kanban columns or the timeline (objectives by due week). Remembered between visits.
+    const goalViewToggle = document.getElementById('goal-view-toggle');
+    const goalViewKey = 'pmtool_goal_view';
+    let goalView = localStorage.getItem(goalViewKey) === 'timeline' ? 'timeline' : 'kanban';
+    let timelineScroll = null;  // Kept across refreshes, so editing a goal doesn't jump the timeline.
+    function updateGoalViewToggle() {
+      goalViewToggle.querySelectorAll('button').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.goalView === goalView));
+      });
+    }
+    updateGoalViewToggle();
+    goalViewToggle.addEventListener('click', event => {
+      const button = event.target.closest('button[data-goal-view]');
+      if (!button || button.dataset.goalView === goalView) return;
+      goalView = button.dataset.goalView;
+      localStorage.setItem(goalViewKey, goalView);
+      timelineScroll = null;
+      updateGoalViewToggle();
+      refreshKanban();
+    });
+    function placeTimeline() {
+      const timeline = board.querySelector('.goal-timeline');
+      if (!timeline) return;
+      if (timelineScroll) {
+        [timeline.scrollLeft, timeline.scrollTop] = timelineScroll;
+      } else {
+        // Open on this week, with a week of the past showing before it.
+        const current = timeline.querySelector('[data-current-week]');
+        const side = timeline.querySelector('.timeline-corner')?.offsetWidth || 0;
+        if (current) timeline.scrollLeft = Math.max(0, current.offsetLeft - side - current.offsetWidth);
+      }
+      timeline.addEventListener('scroll', () => { timelineScroll = [timeline.scrollLeft, timeline.scrollTop]; });
+    }
+
     const clearButton = document.getElementById('filters-clear');
     clearButton.addEventListener('click', clearPageFilters);
 
@@ -3119,6 +3158,7 @@
         types.hidden = view !== 'flowchart';
         dagCompletion.hidden = view !== 'flowchart';
         clearButton.hidden = !pageFiltersActive(view);
+        goalViewToggle.hidden = view !== 'goals';
         // The Goals page filters by objective instead of by related tasks.
         goals.hidden = view === 'goals';
         objectives.hidden = view !== 'goals';
@@ -3146,6 +3186,7 @@
           if (currentView === 'todo' && scheduledFilter.value) params.set('scheduled', scheduledFilter.value);
           if (currentView === 'goals' && goalDueValue) params.set('due', goalDueValue);
           if (currentView === 'goals' && goalStatusFilter.value !== 'todo') params.set('goal_status', goalStatusFilter.value);
+          if (currentView === 'goals' && goalView === 'timeline') params.set('goal_view', 'timeline');
         }
         return params.size ? '?' + params.toString() : '';
       },

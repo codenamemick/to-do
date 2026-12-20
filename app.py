@@ -197,7 +197,7 @@ GOAL_STATUS_FILTERS = {
 
 def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(), include_uncategorized=False,
                          outcome_date=None, page="todo", objective_ids=(), include_no_objective=False,
-                         scheduled=None, due=None, goal_status="todo"):
+                         scheduled=None, due=None, goal_status="todo", goal_view="kanban"):
     """Build the context dict needed to render kanban columns."""
     kanban_now = datetime.now()
     urgent_cutoff = kanban_now + timedelta(hours=24)
@@ -256,10 +256,14 @@ def build_kanban_context(tasks, goal_ids=(), completion="todo", category_ids=(),
     category_options.extend(
         {"id": category.id, "name": category.name, "colors": category.chip_colors} for category in categories
     )
+    objective_info = objective_context(columns, page, objective_ids, include_no_objective, due, goal_status)
+    # Goals page timeline: the same filtered goals, laid out by objective and due week.
+    timeline = (goal_timeline(columns["Goal"], kanban_now.date(), objective_ids, include_no_objective)
+                if page == "goals" and goal_view == "timeline" else None)
     return dict(tasks=tasks, kanban_columns=columns, completed_actions=completed_actions, goal_options=goal_filter_options(tasks),
                 category_options=category_options, completion=completion,
                 kanban_now=kanban_now, urgent_cutoff=urgent_cutoff, board_page="goals" if page == "goals" else "todo",
-                **objective_context(columns, page, objective_ids, include_no_objective, due, goal_status))
+                timeline=timeline, **objective_info)
 
 
 # Home
@@ -792,6 +796,7 @@ def kanban_partial():
         scheduled=request.args.get("scheduled"),
         due=request.args.get("due"),
         goal_status=request.args.get("goal_status", "todo"),
+        goal_view=request.args.get("goal_view", "kanban"),
     )
     return render_template("kanban_partial.html", **ctx)
 
@@ -951,6 +956,52 @@ def objective_context(columns, page, objective_ids, include_no_objective, due=No
                            or (include_no_objective and not task.objectives)]
         rows = [row for row in rows if row["id"] in selected]
     return {"objectives": rows, "objective_options": options}
+
+
+def goal_timeline(goals, today, objective_ids=(), include_no_objective=False):
+    """The Goals page timeline: a row per objective (goals without one last) and a column per week, Monday to
+    Sunday, from the earliest due week (or this week) to the latest. A goal with several objectives shows in
+    each of their rows. Undated goals go in a "No date" column at the end."""
+    def monday(day):
+        return day - timedelta(days=day.weekday())
+    this_week = monday(today)
+    due_weeks = [monday(goal.deadline.date()) for goal in goals if goal.deadline]
+    first, last = min([this_week, *due_weeks]), max([this_week, *due_weeks])
+    weeks = []
+    week = first
+    while week <= last:
+        sunday = week + timedelta(days=6)
+        # The month and year go over the first week starting in that month (and over the first column).
+        starts_month = week == first or week.day <= 7
+        weeks.append({
+            "key": week.isoformat(),
+            "month": f"{week:%b %Y}" if starts_month else "",
+            "label": f"{week.day} {week:%b}–{sunday.day} {sunday:%b}" if sunday.month != week.month else f"{week.day}–{sunday.day}",
+            "current": week == this_week,
+            "past": sunday < today,
+        })
+        week += timedelta(days=7)
+    has_undated = any(goal.deadline is None for goal in goals)
+    keys = [week["key"] for week in weeks] + (["none"] if has_undated else [])
+
+    selected = set(objective_ids)
+    rows = {}
+    for goal in sorted(goals, key=lambda task: (task.deadline is None, task.deadline or datetime.max, task.title.casefold())):
+        key = monday(goal.deadline.date()).isoformat() if goal.deadline else "none"
+        objectives = [objective for objective in goal.objectives if not selected or objective.id in selected]
+        if not goal.objectives and (not selected or include_no_objective):
+            objectives = [None]
+        for objective in objectives:
+            row = rows.setdefault(objective.id if objective else None, {
+                "id": objective.id if objective else None,
+                "title": objective.title if objective else "No objective",
+                "cells": {key: [] for key in keys},
+            })
+            row["cells"][key].append(goal)
+    ordered = sorted((row for row_id, row in rows.items() if row_id is not None), key=lambda row: row["title"].casefold())
+    if None in rows:
+        ordered.append(rows[None])
+    return {"weeks": weeks, "has_undated": has_undated, "keys": keys, "rows": ordered}
 
 
 def objective_rows():

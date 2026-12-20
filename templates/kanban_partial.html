@@ -31,6 +31,40 @@
 
 
 {# One page at a time: To do (actions) or Goals. Habits live on the Habits page. #}
+{% if timeline %}
+{# Goals timeline: objectives down the side, due weeks across the top, goals where the two meet. #}
+<div class="goal-timeline" style="--timeline-columns: {{ timeline['keys'] | length }}">
+  <div class="timeline-grid">
+    <div class="timeline-corner">Objective</div>
+    {% for week in timeline['weeks'] %}
+    <div class="timeline-week{% if week.current %} is-current{% elif week.past %} is-past{% endif %}"{% if week.current %} data-current-week{% endif %}>
+      <span class="timeline-month">{{ week.month }}</span>
+      <span class="timeline-days">{{ week.label }}{% if week.current %} · This week{% endif %}</span>
+    </div>
+    {% endfor %}
+    {% if timeline['has_undated'] %}<div class="timeline-week timeline-undated"><span class="timeline-month"></span><span class="timeline-days">No date</span></div>{% endif %}
+    {% for row in timeline['rows'] %}
+    <div class="timeline-objective"{% if row.id %} onclick="openTask({{ row.id }})" title="Open objective"{% endif %}>
+      {{ icon('goal', 14) }}<span>{{ row.title }}</span>
+    </div>
+    {% for key in timeline['keys'] %}
+    <div class="timeline-cell{% if timeline['weeks'][loop.index0] is defined and timeline['weeks'][loop.index0].current %} is-current{% endif %}">
+      {% for goal in row.cells[key] %}
+      <div class="timeline-goal{% if goal.status == 'Complete' %} {{ 'card-failed' if goal.failed else 'card-done' }}{% endif %}"
+           data-task-id="{{ goal.id }}" onclick="openTask({{ goal.id }})"
+           title="{{ goal.title }}{% if goal.deadline %} · due {{ goal.deadline.strftime('%a %d %b') }}{% endif %}">
+        <span class="timeline-goal-title">{{ goal.title }}</span>
+        {% if goal.deadline %}<span class="timeline-goal-due">{{ goal.deadline.strftime('%a') }} {{ goal.deadline.day }}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <p class="timeline-empty">No goals match the current filters.</p>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
 {% if board_page == 'goals' %}
 <div class="kanban-column board-page objectives-column">
   <div class="kanban-column-header">
@@ -82,3 +116,4 @@
     </ul>
   </div>
 </div>
+{% endif %}
