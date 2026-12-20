@@ -1892,7 +1892,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='card-outcomes') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='blueprint.css', v='filters-clear-2') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='task-modal.css', v='no-category-dots') }}">
 </head>
 
@@ -2129,6 +2129,8 @@
           <button id="goal-filter-reset" class="btn btn-secondary" type="button">Clear filter</button>
         </div>
       </details>
+      <button id="filters-clear" class="task-filter task-filters-clear" type="button" hidden
+              title="Clear every filter on this page">{{ icon('close', 13) }}Clear</button>
     </div>
 
     <!-- To do: the task list on the left and the calendar on the right. Goals uses the list alone. -->
@@ -2740,7 +2742,6 @@
       refreshKanban();
     });
 
-    // Goals page: filter goals by due date.
     // Goals page: filter goals by due date, between two days (either can be blank), or only undated goals.
     // The value sent is "range:FROM:TO" or "none"; the calendar's "N goals due" button gives "date:DAY".
     const goalDueFilter = document.getElementById('goal-due-filter');
@@ -2963,10 +2964,11 @@
     }
 
     function syncObjectives(items) {
+      // Not the Goals page: keep the saved selection. (On Goals the list can be empty: no goals in the period.)
+      if (currentView !== 'goals') return updateObjectiveLabel();
       const signature = JSON.stringify(items);
       if (availableObjectives === signature) return;
       availableObjectives = signature;
-      if (!items.length) return updateObjectiveLabel();  // Not the Goals page: keep the saved selection.
       const valid = new Set(items.map(item => String(item.id)));
       for (const id of selectedObjectives) {
         if (!valid.has(id)) selectedObjectives.delete(id);
@@ -3036,7 +3038,68 @@
       syncCategories(JSON.parse(board.querySelector('.kanban-category-options').textContent));
       syncObjectives(JSON.parse(board.querySelector('.kanban-objective-options')?.textContent || '[]'));
       document.getElementById('kanban-empty').hidden = Boolean(board.querySelector('[data-task-id], [data-habit-completion-id]'));
+      updateClearButton();  // A selection the board no longer offers has just been dropped.
     }
+
+    // The Clear button: every filter on the page in view back to its default, then one refresh.
+    function clearPageFilters() {
+      const clearSet = (selection, options) => {
+        selection.clear();
+        options.querySelectorAll('input').forEach(input => { input.checked = false; });
+      };
+      if (currentView === 'todo' || currentView === 'flowchart') {
+        clearSet(selectedGoals, goalOptions);
+        goalSearch.value = '';
+        applyGoalSearch();
+        localStorage.setItem(goalKey, '[]');
+        updateGoalLabel();
+      }
+      if (currentView === 'todo') {
+        clearSet(selectedCategories, categoryOptions);
+        localStorage.setItem(categoryKey, '[]');
+        updateCategoryLabel();
+        completion.value = 'todo';
+        outcomeDate.value = '';
+        updateDateLabel();
+        scheduledFilter.value = '';
+        localStorage.setItem(scheduledKey, '');
+      }
+      if (currentView === 'goals') {
+        clearSet(selectedObjectives, objectiveOptions);
+        localStorage.setItem(objectiveKey, '[]');
+        updateObjectiveLabel();
+        setGoalStatus('todo');
+        setGoalDue('');
+      }
+      if (currentView === 'flowchart') {
+        clearSet(selectedTypes, typeOptions);
+        localStorage.setItem(typeKey, '[]');
+        updateTypeLabel();
+        dagCompletion.value = 'todo';
+        localStorage.setItem(dagCompletionKey, 'todo');
+      }
+      bar.querySelectorAll('details').forEach(menu => { menu.open = false; });
+      updateClearButton();
+      if (currentView === 'flowchart') refreshFlowchart({fitOnOpen: true});
+      else if (isBoardView(currentView)) refreshKanban();
+    }
+    const clearButton = document.getElementById('filters-clear');
+    clearButton.addEventListener('click', clearPageFilters);
+
+    // Clear only shows when a filter on the page in view is set away from its default.
+    function pageFiltersActive(view) {
+      if (view === 'todo') return Boolean(selectedGoals.size || selectedCategories.size || completion.value !== 'todo'
+        || outcomeDate.value || scheduledFilter.value);
+      if (view === 'goals') return Boolean(selectedObjectives.size || goalStatusFilter.value !== 'todo' || goalDueValue);
+      if (view === 'flowchart') return Boolean(selectedTypes.size || dagCompletion.value !== 'todo' || selectedGoals.size);
+      return false;
+    }
+    function updateClearButton() {
+      clearButton.hidden = !pageFiltersActive(currentView);
+    }
+    // Every filter change is a change or click inside the bar; its own handler has run by the time this does.
+    bar.addEventListener('change', updateClearButton);
+    bar.addEventListener('click', updateClearButton);
 
     afterBoardUpdate();
     return {
@@ -3055,6 +3118,7 @@
         goalStatusFilter.hidden = view !== 'goals';
         types.hidden = view !== 'flowchart';
         dagCompletion.hidden = view !== 'flowchart';
+        clearButton.hidden = !pageFiltersActive(view);
         // The Goals page filters by objective instead of by related tasks.
         goals.hidden = view === 'goals';
         objectives.hidden = view !== 'goals';

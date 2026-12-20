@@ -929,20 +929,27 @@ def objective_context(columns, page, objective_ids, include_no_objective, due=No
     # Within an objective: soonest due date first (goals without one after), then by title.
     columns["Goal"].sort(key=lambda task: (not task.objectives, first_objective(task),
                                            task.deadline is None, task.deadline or datetime.max, task.title.casefold()))
-    options = [{"id": "none", "title": "No objective"}] + [{"id": row["id"], "title": row["title"]} for row in rows]
+    due_filtered = due == "none" or bool(due and DUE_RANGE.fullmatch(due) and due != "range::")
+    if due_filtered:
+        columns["Goal"] = [task for task in columns["Goal"] if due_in_range(task, due)]
+    if due_filtered or goal_status in ("done", "failed"):
+        # Objectives follow the due date and status filters: only those with a goal that's still shown, in
+        # both the Objectives column and the objective dropdown. "No objective" stays if such a goal is shown.
+        shown = {objective.id for task in columns["Goal"] for objective in task.objectives}
+        rows = [row for row in rows if row["id"] in shown]
+        no_objective = any(not task.objectives for task in columns["Goal"])
+    else:
+        no_objective = True
+    options = ([{"id": "none", "title": "No objective"}] if no_objective else []) + [
+        {"id": row["id"], "title": row["title"]} for row in rows]
+    # The dropdown's own choice narrows the goals and the column, but not the dropdown.
     selected = set(objective_ids) & {row["id"] for row in rows}
+    include_no_objective = include_no_objective and no_objective
     if selected or include_no_objective:
         columns["Goal"] = [task for task in columns["Goal"]
                            if selected & {objective.id for objective in task.objectives}
                            or (include_no_objective and not task.objectives)]
         rows = [row for row in rows if row["id"] in selected]
-    due_filtered = due == "none" or bool(due and DUE_RANGE.fullmatch(due) and due != "range::")
-    if due_filtered:
-        columns["Goal"] = [task for task in columns["Goal"] if due_in_range(task, due)]
-    if due_filtered or goal_status in ("done", "failed"):
-        # Objectives follow: only those with a goal that's still shown.
-        shown = {objective.id for task in columns["Goal"] for objective in task.objectives}
-        rows = [row for row in rows if row["id"] in shown]
     return {"objectives": rows, "objective_options": options}
 
 

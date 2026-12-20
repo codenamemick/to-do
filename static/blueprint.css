@@ -150,6 +150,25 @@ select.task-filter[hidden] {
   display: none;
 }
 
+/* Clear: clears every filter on the page. A quiet text button after the dropdowns. */
+.task-filters-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 33px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--blueprint-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.task-filters-clear[hidden] { display: none; }
+.task-filters-clear:hover { background: var(--blueprint-highlight); color: var(--blueprint-text); }
+
 .task-filter summary {
   list-style: none;
 }
